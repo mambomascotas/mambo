@@ -1489,8 +1489,18 @@ function onCx2Largo(n){
 }
 
 // ── CARRITO ──
+function modeloFalta(inputId,gridId){
+  const v=document.getElementById(inputId)?.value||'';
+  if(v)return false;
+  const gr=document.getElementById(gridId);
+  if(gr){gr.scrollIntoView({block:'center',behavior:'smooth'});gr.style.outline='2px solid #dc2626';gr.style.borderRadius='10px';setTimeout(()=>{gr.style.outline='';},2500);}
+  toast('Elegí el modelo (color) del arnés para continuar');
+  return true;
+}
 function agregarCarrito(){
   const c=curProd;
+  if(c.isX2){for(const n of [1,2]){if(modeloFalta('x2-mod'+n,'x2-mg'+n))return;}}
+  else if(!['collar','correa','cinturon'].includes(c.id)){if(modeloFalta('m-mod','m-mod-grid'))return;}
   const largo=document.getElementById('m-largo')?.value||'1.20mt';
   const swap=document.getElementById('m-swap')?.value||'';
   const p=getP(c,largo);

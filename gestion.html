@@ -310,7 +310,9 @@ hr{border:none;border-top:1px solid var(--gray2);margin:12px 0}
   <button id="ar-btn" onclick="arAbrir()" title="Solicitudes de arrepentimiento / baja" style="background:rgba(255,255,255,.12);border:none;color:#fff;font-size:12px;font-weight:700;border-radius:8px;padding:5px 9px;margin-left:8px;cursor:pointer">↩️ Arrepent. <span id="ar-n"></span></button>
   <button id="bk-btn" onclick="hacerBackup()" title="Descargar copia de todos los datos" style="background:rgba(255,255,255,.12);border:none;color:#fff;font-size:12px;font-weight:700;border-radius:8px;padding:5px 9px;margin-left:8px;cursor:pointer">💾 Backup</button>
   <button onclick="authLogout()" title="Cerrar sesión" style="background:rgba(255,255,255,.12);border:none;color:#fff;font-size:12px;font-weight:700;border-radius:8px;padding:5px 9px;margin-left:8px;cursor:pointer">Salir</button>
+  <button id="av-btn" onclick="avisosToggle()" title="Avisos de ventas nuevas" style="background:rgba(255,255,255,.12);border:none;color:#fff;font-size:12px;font-weight:700;border-radius:8px;padding:5px 9px;margin-left:8px;cursor:pointer">🔔</button>
 </header>
+<div id="alertas" style="display:none"></div>
 
 <nav class="nav">
   <div class="nt on" data-s="dashboard" onclick="goTab(this)">📊 Resumen</div>
@@ -1322,7 +1324,7 @@ async function procesarShopNuevos(){
   }catch(e){}
   _procShop=false;
 }
-function renderAll(){try{procesarStockIngresos();}catch(e){}try{procesarShopNuevos();}catch(e){}rDash();rPedidos();rVentas();rProd();rFacturacion();rBordados();rStock();rPrecios();try{rInsumos();}catch(e){}try{rStockIns();}catch(e){}}
+function renderAll(){try{procesarStockIngresos();}catch(e){}try{procesarShopNuevos();}catch(e){}try{rAlertas();}catch(e){}rDash();rPedidos();rVentas();rProd();rFacturacion();rBordados();rStock();rPrecios();try{rInsumos();}catch(e){}try{rStockIns();}catch(e){}}
 
 // Global helper
 const tieneArnes=t=>t&&(t.includes('Arnés')||t.includes('Combo 1')||t.includes('Combo 2'));
@@ -3179,7 +3181,7 @@ const CP30_COLOR={cp30_negra:'negra',cp30_fucsia:'fucsia',cp30_rosa:'rosa',cp30_
 function uTxt(u,n){return u==='rollo'?(n===1?'rollo':'rollos'):u;}   // singular/plural de la unidad
 const ROLLO_M=25;   // metros por rollo de cinta
 let insumos={panal:{stock:0,desdeTs:null},goma:{stock:0,desdeTs:null},anchoPanal:140,ajuste:100,avisoSem:3,
-  obj:{chico:10,grande:10,correa:14,collar:5,cinturon:1},   // mínimo semanal de producción por tipo de producto
+  obj:{chico:10,grande:10,correa:20,corrChico:10,corrGrande:10,collar:5,cinturon:1},   // mínimo semanal de producción por tipo de producto
   semCob:1,                                                 // semanas a cubrir con el stock
   rec:{med_25:{g:'chico',q:1},med_4:{g:'grande',q:1},
        mosq_ch:{g:'mosq_chico',q:1},mosq_gr:{g:'mosq_grande',q:1},mosq_25:{g:'cinturon',q:1},ribete_21:{g:'ribete',q:1,auto:true},etq_cuero:{g:'piezas',q:1},etq_plat:{g:'piezas_plata',q:1},
@@ -3189,7 +3191,7 @@ let insumos={panal:{stock:0,desdeTs:null},goma:{stock:0,desdeTs:null},anchoPanal
   stk:{}};                                                  // stock de cada insumo: {id:{stock,desdeTs}}
 const GRUPOS={chico:'Arnés chico (XS, S)',grande:'Arnés grande (M, L, XL)',correa:'Correa',collar:'Collar',
   piezas:'Cada pieza (arnés, correa, collar, cinturón)',piezas_plata:'Cada pieza modelo Rock o Paris',mosq_chico:'Correa con mosquetón chico (arnés XS, S, M)',mosq_grande:'Correa con mosquetón grande (arnés L, XL)',cinturon:'Cinturón de seguridad'};
-const EDIT_GRUPOS=['grande','chico','correa','collar','cinturon'];
+const EDIT_GRUPOS=['grande','chico','corrGrande','corrChico','collar','cinturon'];
 function itemLabel(id){const it=Object.values(FALT_ITEMS).flat().find(x=>x.id===id);return it?it:{label:id,unidad:'u'};}
 // unidades de herraje por arnés (el consumo = arneses producidos desde el último conteo × esto)
 const RECETA_Q={med_25:1,pov_25:1,ppl_25:2,heb_25:1,reg_25:1, med_4:1,pov_4:3,heb_4:1,reg_4:1};
@@ -3291,11 +3293,12 @@ function contarGrupos(ts){
   return r;
 }
 function objGrupo(g){
-  const o=insumos.obj,c=o.correa||0,ch=Math.ceil(c*.62);
+  const o=insumos.obj,ch=+o.corrChico||0,gr=+o.corrGrande||0,c=ch+gr;
   if(g==='piezas')return (o.chico||0)+(o.grande||0)+(o.correa||0)+(o.collar||0)+(o.cinturon||0);
   if(g==='piezas_plata'){const tot=Object.values(HIST_MODELOS).reduce((a,b)=>a+b,0)||1;return Math.ceil(objGrupo('piezas')*((HIST_MODELOS['Rock!']||0)+(HIST_MODELOS['Paris']||0))/tot);}
+  if(g==='correa')return c;
   if(g==='mosq_chico')return ch;
-  if(g==='mosq_grande')return Math.max(0,c-ch);
+  if(g==='mosq_grande')return gr;
   return o[g]||0;
 }
 // ── Mínimo automático de cinta por color, según uso ──
@@ -3423,7 +3426,7 @@ function insumoRecSet(id,campo,v){
 }
 function insumoObj(g,v){
   v=parseFloat(v);if(isNaN(v)||v<0)return;
-  insumos.obj[g]=v;saveInsumos();renderFaltantes();renderAll();
+  insumos.obj[g]=v;insumos.obj.correa=(+insumos.obj.corrChico||0)+(+insumos.obj.corrGrande||0);saveInsumos();renderFaltantes();renderAll();
 }
 function aplicarCompraAuto(id,cant,enMetros){
   if(id==='panal'||id==='gomaeva'){
@@ -3513,6 +3516,7 @@ async function loadInsumos(){
       const sv=d[0].data,base=JSON.parse(JSON.stringify(insumos));
       insumos={...base,...sv};
       insumos.obj={...base.obj,...(sv.obj||{})};
+      insumos.obj.correa=(+insumos.obj.corrChico||0)+(+insumos.obj.corrGrande||0);
       if(sv.objG!=null)insumos.obj.grande=sv.objG;
       if(sv.objC!=null)insumos.obj.chico=sv.objC;
       // migración del formato anterior {chico:{id:q},grande:{id:q}}
@@ -3568,7 +3572,7 @@ function insumoCfg(k,v){
 function rStockIns(){
   const el=document.getElementById('falt-stock-ins');if(!el)return;
   const inp='width:58px;padding:6px 6px;border:1.5px solid var(--gray2);border-radius:7px;font-family:\'Nunito\',sans-serif;font-size:13px;font-weight:800;text-align:center';
-  const lbl={grande:'Arnés grande (M, L, XL)',chico:'Arnés chico (XS, S)',correa:'Correas',collar:'Collares',cinturon:'Cinturones de seguridad'};
+  const lbl={grande:'Arnés grande (M, L, XL)',chico:'Arnés chico (XS, S)',corrGrande:'Correas mosquetón grande',corrChico:'Correas mosquetón chico',collar:'Collares',cinturon:'Cinturones de seguridad'};
   const c=(g)=>`<label style="display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;color:var(--gray3)">${lbl[g]}<input type="number" min="0" value="${insumos.obj[g]}" onchange="insumoObj('${g}',this.value)" style="${inp}"></label>`;
   const opts=sel=>`<option value=""${sel===''?' selected':''}>— elegir en cada pedido —</option>`+CINTA_COLORES.map(x=>`<option value="${x}"${sel===x?' selected':''}>${x}</option>`).join('');
   const filasMod=MODELOS.map(m=>{const v=colorModelo(m);return `<label style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:3px 0;border-bottom:1px solid var(--gray2)">${m}<select onchange="insumoCmap('${m.replace(/'/g,"\\'")}',this.value)" style="padding:4px;border:1.5px solid ${v?'var(--gray2)':'#fbbf24'};border-radius:7px;font-family:'Nunito',sans-serif;font-size:11px;font-weight:700;${v?'':'background:#fffbeb'}">${opts(v)}</select></label>`;}).join('');
@@ -4004,6 +4008,13 @@ function addItem(){
     if(tipo!=='Correa'&&window._ccorrManual){const cc=document.getElementById('i-ccorr')?.value||'';if(cc)item.colorCorrea=cc;}
   }
 
+  // al editar un ítem se conservan los datos que el formulario no muestra (foto del perro, collar, flags de bordado, etc.)
+  {const o0=window._editandoItem;
+   if(o0)Object.keys(o0).forEach(k=>{
+     if(k in item||['id','desdeStock','estadoItem'].includes(k))return;
+     if((k==='mosq'||k==='colorCorrea')&&!tipo.includes('Correa'))return;
+     item[k]=o0[k];
+   });}
   // ── Modo ACTUALIZAR: conserva id/estado/stock del ítem original ──
   const orig=window._editandoItem;
   if(orig){
@@ -4704,6 +4715,77 @@ function fmt(n){const v=parseFloat(n)||0;return '$'+v.toLocaleString('es-AR',{mi
 function cap(s){return s.charAt(0).toUpperCase()+s.slice(1);}
 function emptyH(i,t){return`<div class="empty"><div class="empty-i">${i}</div><div class="empty-t">${t}</div></div>`;}
 function emptySmall(t){return`<div style="color:var(--gray3);font-size:13px;font-weight:600;padding:8px 0">${t}</div>`;}
+// ══════════ ALERTAS DE INSUMOS Y AVISOS DE VENTAS ══════════
+let _critPrev=null,_noLeidos=0,_vistos=null;
+function irAFaltantes(){const t=document.querySelector('.nt[data-s="faltantes"]');if(t)goTab(t);}
+function rAlertas(){
+  const el=document.getElementById('alertas');if(!el)return;
+  const crit=[],warn=[];
+  try{
+    Object.keys(insumos.rec||{}).forEach(id=>{
+      const e=stkInfo(id);if(!e||!e.conBase)return;
+      const nom=itemLabel(id).label||id;
+      if(e.restante<0)crit.push({id,txt:nom+' (faltan '+fmtN(Math.ceil(-e.restante))+')'});
+      else if(e.faltan>0)warn.push(nom);
+    });
+    ['panal','goma'].forEach(m=>{const e=insumoEstado(m);if(!e)return;const nom=m==='panal'?'Panal':'Goma';if(e.restante<0)crit.push({id:m,txt:nom+' (faltan '+fmtN(Math.ceil(-e.restante))+')'});else if(e.st==='comprar')warn.push(nom);});
+  }catch(e){}
+  if(crit.length){
+    el.style.cssText='display:block;background:#dc2626;color:#fff;font-size:13px;font-weight:800;padding:9px 14px;cursor:pointer;line-height:1.35';
+    el.innerHTML='🚨 Te faltan insumos para fabricar lo que ya vendiste: '+crit.slice(0,4).map(c=>c.txt).join(' · ')+(crit.length>4?' · +'+(crit.length-4)+' más':'')+' <u style="margin-left:6px">Ver faltantes</u>';
+  }else if(warn.length){
+    el.style.cssText='display:block;background:#f59e0b;color:#1f2937;font-size:13px;font-weight:800;padding:8px 14px;cursor:pointer';
+    el.innerHTML='⚠️ '+warn.length+' insumo'+(warn.length>1?'s':'')+' por debajo del mínimo semanal: '+warn.slice(0,4).join(' · ')+(warn.length>4?' · +'+(warn.length-4)+' más':'')+' <u style="margin-left:6px">Ver faltantes</u>';
+  }else{el.style.display='none';}
+  el.onclick=irAFaltantes;
+  const ahora=new Set(crit.map(c=>c.id));
+  if(_critPrev){const nuevos=crit.filter(c=>!_critPrev.has(c.id));if(nuevos.length)avisar('🚨 Sin insumos para lo vendido: '+nuevos.map(c=>c.txt).join(', '));}
+  _critPrev=ahora;
+}
+function avisosOn(){try{return localStorage.getItem('mambo_avisos')==='1'&&typeof Notification!=='undefined'&&Notification.permission==='granted';}catch(e){return false;}}
+function avisosBtn(){const b=document.getElementById('av-btn');if(!b)return;b.textContent=avisosOn()?'🔔 Avisos ON':'🔕 Activar avisos';b.title=avisosOn()?'Recibís aviso en esta computadora cuando entra una venta o falta un insumo':'Tocá para recibir avisos de ventas nuevas';}
+async function avisosToggle(){
+  if(typeof Notification==='undefined'){toast('Este navegador no permite avisos');return;}
+  if(avisosOn()){try{localStorage.setItem('mambo_avisos','0');}catch(e){}avisosBtn();toast('Avisos desactivados');return;}
+  let perm=Notification.permission;
+  if(perm==='default')perm=await Notification.requestPermission();
+  if(perm!=='granted'){toast('Permitilos en la configuración del navegador (candado de la barra)');return;}
+  try{localStorage.setItem('mambo_avisos','1');}catch(e){}
+  avisosBtn();beep();toast('🔔 Avisos activados');
+}
+function beep(){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const c=new A(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.type='sine';o.frequency.value=880;g.gain.setValueAtTime(.2,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.5);o.start();o.stop(c.currentTime+.5);}catch(e){}}
+function avisar(msg){
+  toast(msg);
+  if(avisosOn()){beep();try{new Notification('MAMBO Gestión',{body:msg,icon:'https://mambomascotas.github.io/mambo/logo.png'});}catch(e){}}
+  if(document.hidden){_noLeidos++;document.title='('+_noLeidos+') MAMBO Gestión';}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){_noLeidos=0;document.title='MAMBO Gestión';}});
+async function pollNuevosPedidos(){
+  try{
+    if(!(await authEnsure()))return;
+    if(!pedidos||(!pedidos.length&&!_vistos))return;
+    const r=await fetch(`${SUPA_URL}/rest/v1/pedidos?select=id`,{headers:supaHeaders});
+    if(!r.ok)return;
+    const ids=(await r.json()).map(x=>x.id);
+    const locales=new Set(pedidos.map(p=>p.id));
+    if(!_vistos)_vistos=new Set(locales);
+    const nuevos=ids.filter(id=>!locales.has(id)&&!_vistos.has(id));
+    pedidos.forEach(p=>_vistos.add(p.id));
+    if(!nuevos.length)return;
+    nuevos.forEach(id=>_vistos.add(id));
+    const rr=await fetch(`${SUPA_URL}/rest/v1/pedidos?select=data&id=in.(${nuevos.map(encodeURIComponent).join(',')})`,{headers:supaHeaders});
+    if(!rr.ok)return;
+    const rows=await rr.json();
+    rows.forEach(({data:d})=>{
+      if(!d||pedidos.find(x=>x.id===d.id))return;
+      pedidos.push(limpiar(d));
+      if(!esRepo(d))avisar('🛍 Nueva venta: '+(d.cliente||'cliente')+(d.totalCobrado?' · '+fmt(d.totalCobrado):''));
+    });
+    renderAll();
+  }catch(e){}
+}
+setTimeout(pollNuevosPedidos,8000);setInterval(pollNuevosPedidos,60000);
+setTimeout(avisosBtn,500);
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2500);}
 
 // ══════════ FACTURACIÓN ══════════
