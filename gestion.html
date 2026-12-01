@@ -231,7 +231,9 @@ textarea{resize:vertical;min-height:55px}
 .ecat{display:inline-flex;padding:2px 8px;border-radius:20px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.3px}
 /* TABLA PEDIDOS */
 .ptabla{width:100%;border-collapse:collapse;font-size:12px;min-width:700px}
-.ptabla th{background:var(--black);color:#fff;padding:8px 10px;text-align:left;font-size:11px;font-weight:700;letter-spacing:.3px;white-space:nowrap;position:sticky;top:0;z-index:2}
+.ptabla th{background:var(--black);color:#fff;padding:8px 10px;text-align:left;font-size:11px;font-weight:700;letter-spacing:.3px;white-space:nowrap;position:sticky;top:var(--thtop,100px);z-index:2}
+.p-tabla-wrap{overflow-x:clip}
+@media(max-width:900px){.p-tabla-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}.ptabla th{top:0}}
 .ptabla td{padding:6px 10px;border-bottom:1px solid var(--gray2);vertical-align:middle;white-space:nowrap}
 .pt-alias{font-weight:800;font-size:13px;color:var(--black)}
 .pt-cliente{font-size:11px;color:var(--gray3)}
@@ -361,7 +363,7 @@ hr{border:none;border-top:1px solid var(--gray2);margin:12px 0}
       <div class="chip" onclick="setF('enviado',this)">📬 Enviado/Entregado</div>
     </div>
     <div id="p-list"></div>
-    <div id="p-tabla" style="display:none;overflow-x:auto;-webkit-overflow-scrolling:touch;"></div>
+    <div id="p-tabla" class="p-tabla-wrap" style="display:none"></div>
   </section>
 
   <section class="sec" id="s-bordados">
@@ -512,6 +514,12 @@ hr{border:none;border-top:1px solid var(--gray2);margin:12px 0}
       <div class="card-ttl">🆕 Para producir</div>
       <div id="pr-resumen-talles"></div>
       <div id="pr-nuevos"></div>
+    </div>
+
+    <!-- DE STOCK -->
+    <div class="card">
+      <div class="card-ttl">📦 De stock — preparar y enviar</div>
+      <div id="pr-st"></div>
     </div>
 
     <!-- MARROQUINERIA -->
@@ -2269,7 +2277,8 @@ function quickEstadoItem(pedId, itemId, val){
   item.estadoItem = val;
   // Sync pedido estado: take the "most advanced" state across all items
   const orden = ['shop','nuevo','marroquineria','listo','enviado'];
-  const estados = p.items.map(i=>i.estadoItem||p.estado);
+  const _ai = p.items.filter(i=>tieneArnes(i.tipo));
+  const estados = (_ai.length?_ai:p.items).map(i=>i.estadoItem||(i.desdeStock?'listo':p.estado));
   const minIdx = Math.min(...estados.map(e=>orden.indexOf(e)).filter(i=>i>=0));
   p.estado = orden[minIdx] || val;
   saveOnePedido(p);
@@ -2555,6 +2564,8 @@ function deleteEgreso(id){
   toast('Egreso eliminado');
 }
 
+function ajustarThTop(){try{const h=document.querySelector('.hdr'),n=document.querySelector('.nav');document.documentElement.style.setProperty('--thtop',((h?h.offsetHeight:54)+(n?n.offsetHeight:46))+'px');}catch(e){}}
+window.addEventListener('resize',ajustarThTop);window.addEventListener('load',ajustarThTop);
 function rProd(){
   const TALLES=['XS','S','M','L','XL','XXL'];
 
@@ -2751,28 +2762,44 @@ function rProd(){
 
   // Listos para enviar — pedido completo en listo
   // Listos — show pedidos where ALL arnes items are listo/stock
-  const pedidosListo=pedidos.filter(p=>p.estado==='listo');
-  const liEl=document.getElementById('pr-li');
-  if(pedidosListo.length){
-    const liRows=pedidosListo.map(p=>{
-      const ai=p.items.filter(i=>tieneArnes(i.tipo));
-      return ai.map((i,idx)=>`<tr>
-        ${idx===0?`<td rowspan="${ai.length}" style="border-right:1px solid var(--gray2);vertical-align:middle;text-align:center;padding:6px 8px;font-family:'Bebas Neue',sans-serif;font-size:15px;color:var(--pink-dark)">${esRepo(p)?'📦':'#'+numShow(p)}<br>
-          <button onclick="enviarPedido('${p.id}')" style="background:#dbeafe;color:#2563eb;border:none;border-radius:7px;padding:3px 6px;font-size:10px;font-weight:800;cursor:pointer;margin-top:4px">📬 Enviar</button>
-          <button onclick="revertirDeListo('${p.id}')" style="background:#f3f4f6;color:#6b7280;border:1.5px solid #d1d5db;border-radius:6px;padding:2px 5px;font-size:9px;cursor:pointer;margin-top:3px">↩</button>
-        </td>`:''}
-        <td style="padding:8px 10px"><span style="font-weight:800;color:var(--pink-dark)">${i.modelo||'Sin modelo'}</span></td>
+  // Listos / De stock: se arman por ítem (no por el estado del pedido), así no se pierden si el pedido tiene otras piezas pendientes
+  const stItems=[],liItems=[];
+  pedidos.forEach(p=>{
+    if(p.estado==='enviado')return;
+    p.items.forEach(i=>{
+      if(!tieneArnes(i.tipo)||efEstado(p,i)!=='listo')return;
+      (i.desdeStock&&!i.stockOk?stItems:liItems).push({p,i});
+    });
+  });
+  const numCell=(p,n,btns)=>`<td rowspan="${n}" style="border-right:1px solid var(--gray2);vertical-align:middle;text-align:center;padding:6px 8px;font-family:'Bebas Neue',sans-serif;font-size:15px;color:var(--pink-dark)">${esRepo(p)?'📦':'#'+numShow(p)}${btns}</td>`;
+  const filaIt=(i,extra)=>`<td style="padding:8px 10px"><span style="font-weight:800;color:var(--pink-dark)">${i.modelo||'Sin modelo'}</span></td>
         <td style="text-align:center;padding:8px 6px"><span class="pt-talle">${i.talle&&i.talle!=='Sin talle'?i.talle:'—'}</span></td>
-        <td></td>
-      </tr>`).join('');
-    }).join('');
-    liEl.innerHTML=`<div class="prod-wrap"><table class="prod-table">
-      <thead><tr><th class="center">N°</th><th>Modelo</th><th class="center">Talle</th><th></th></tr></thead>
-      <tbody>${liRows}</tbody>
-    </table></div>`;
-  } else {
-    liEl.innerHTML=emptySmall('Sin arneses listos');
-  }
+        <td style="text-align:center;padding:6px 4px">${extra||''}</td>`;
+  const tabla=(arr,btnsPed,btnsIt)=>{
+    const por={};arr.forEach(x=>{(por[x.p.id]=por[x.p.id]||{p:x.p,l:[]}).l.push(x.i);});
+    const rows=Object.values(por).map(({p,l})=>l.map((i,idx)=>`<tr>${idx===0?numCell(p,l.length,btnsPed(p)):''}${filaIt(i,btnsIt(p,i))}</tr>`).join('')).join('');
+    return `<div class="prod-wrap"><table class="prod-table">
+      <thead><tr><th class="center">N°</th><th>Modelo</th><th class="center">Talle</th><th class="center">Acción</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>`;
+  };
+  const stEl=document.getElementById('pr-st');
+  if(stEl)stEl.innerHTML=stItems.length?tabla(stItems,()=>'',(p,i)=>`<span style="background:#dcfce7;color:#15803d;font-size:9px;font-weight:800;padding:2px 7px;border-radius:10px;display:inline-block;margin-bottom:3px">📦 STOCK</span><br><button onclick="stockListoItem('${p.id}','${i.id}')" style="background:#dcfce7;color:#15803d;border:none;border-radius:7px;padding:4px 8px;font-size:10px;font-weight:800;cursor:pointer">✓ Listo para enviar</button>`):emptySmall('Sin arneses de stock para preparar');
+  const liEl=document.getElementById('pr-li');
+  liEl.innerHTML=liItems.length?tabla(liItems,p=>`<br><button onclick="enviarPedido('${p.id}')" style="background:#dbeafe;color:#2563eb;border:none;border-radius:7px;padding:3px 6px;font-size:10px;font-weight:800;cursor:pointer;margin-top:4px">📬 Enviar</button>`,(p,i)=>`<button onclick="revertirItemListo('${p.id}','${i.id}')" title="Volver atrás" style="background:#f3f4f6;color:#6b7280;border:1.5px solid #d1d5db;border-radius:6px;padding:2px 6px;font-size:9px;cursor:pointer">↩</button>`):emptySmall('Sin arneses listos');
+}
+
+function stockListoItem(pid,iid){
+  const p=pedidos.find(x=>x.id===pid);if(!p)return;
+  const i=p.items.find(x=>x.id===iid);if(!i)return;
+  pushHistory();i.stockOk=true;saveOnePedido(p);rProd();toast('✅ Listo para enviar');
+}
+function revertirItemListo(pid,iid){
+  const p=pedidos.find(x=>x.id===pid);if(!p)return;
+  const i=p.items.find(x=>x.id===iid);if(!i)return;
+  pushHistory();
+  if(i.desdeStock){i.stockOk=false;}      // vuelve a "De stock"
+  else{i.estadoItem='marroquineria';if(p.estado==='listo')p.estado='marroquineria';}
+  saveOnePedido(p);rProd();rDash();
 }
 
 // ══════════ ESTADO POPUP ══════════
@@ -2819,6 +2846,7 @@ function setEstadoItem(pedidoId, itemId, nuevoEstado){
 
 function enviarPedido(id){
   const p=pedidos.find(x=>x.id===id);if(!p)return;
+  if(p.items.some(i=>tieneArnes(i.tipo)&&efEstado(p,i)!=='listo'&&efEstado(p,i)!=='enviado')&&!confirm('Este pedido tiene arneses que todavía no están listos. ¿Marcarlo igual como enviado?'))return;
   pushHistory();
   p.estado='enviado';
   // Mark all arnes items as enviado
