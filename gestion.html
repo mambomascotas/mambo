@@ -1852,7 +1852,7 @@ function pedidoBlock(p, compact=false){
     const esCollar=item.tipo==='Collar'||item.tipo==='Collar sublimado';
     const largoExtra=item.largo&&item.largo!=='1.20mt'?(esCorrea?' '+item.largo:(esCollar||item.tipo==='Arnés'||item.tipo==='Cinturón auto')?'':' correa '+item.largo):'';
     const swapExtra=item.swap?` (${swapLabels[item.swap]||item.swap})`:'';
-    const prodLine=`${item.cant>1?item.cant+'× ':''}${item.tipo.replace('Combo 1 — Arnés + Correa','Combo 1').replace('Combo 2 — Arnés + Correa + Collar','Combo 2')}${item.modelo?' — '+item.modelo:''}${largoExtra}${noTalleItem(item)?'':item.talle&&item.talle!=='Sin talle'?' '+item.talle:''}${swapExtra}`;
+    const prodLine=`${item.cant>1?item.cant+'× ':''}${item.tipo.replace('Combo 1 — Arnés + Correa','Combo 1').replace('Combo 2 — Arnés + Correa + Collar','Combo 2')}${item.modelo?' — '+item.modelo:''}${modTalleCorrea(item,largoExtra)}${swapExtra}`;
     const nombreVisible=item.bordado||'—';
     const hasMedidas=item.pecho||item.cuello;
     const medidasLine=hasMedidas?`<div class="pi-extras">📏 ${item.pecho?'Pecho '+item.pecho+'cm':'—'}  ·  ${item.cuello?'Cuello '+item.cuello+'cm':'—'}</div>`:'';
@@ -2111,7 +2111,7 @@ function rTabla(){
             const esCollar=item.tipo==='Collar'||item.tipo==='Collar sublimado';
             const largoExtra=item.largo&&item.largo!=='1.20mt'?(esCorrea?' '+item.largo:(esCollar||item.tipo==='Arnés'||item.tipo==='Cinturón auto')?'':' correa '+item.largo):'';
             const swapExtra=item.swap?` (${swapLabels[item.swap]||item.swap})`:'';
-            const prod = `${item.cant>1?item.cant+'× ':''}${(item.tipo||'').replace('Combo 1 — Arnés + Correa','Combo 1').replace('Combo 2 — Arnés + Correa + Collar','Combo 2')}${item.modelo?' — '+item.modelo:''}${largoExtra}${noTalleItem(item)?'':item.talle&&item.talle!=='Sin talle'?' '+item.talle:''}${swapExtra}`;
+            const prod = `${item.cant>1?item.cant+'× ':''}${(item.tipo||'').replace('Combo 1 — Arnés + Correa','Combo 1').replace('Combo 2 — Arnés + Correa + Collar','Combo 2')}${item.modelo?' — '+item.modelo:''}${modTalleCorrea(item,largoExtra)}${swapExtra}`;
             const td = (content, extra='') => `<td style="background:${rowBg};${first?borderTop:''};${extra}">${content}</td>`;
             // Per-item estado
             const itemEstado = item.estadoItem||p.estado;
@@ -3421,6 +3421,47 @@ function auditoriaIns(id,e){
   const st=(e.g==='mosq_chico'||e.g==='mosq_grande')&&cg.sinTalle?` · incluye ${cg.sinTalle} correa(s) sin talle contadas como "grande"`:'';
   return `<div style="flex-basis:100%;font-size:10.5px;font-weight:600;color:var(--gray3)">Fijaste ${fmtN(b.stock)} el ${f} · consumido desde entonces: ${fmtN(cons)}${st}</div>`;
 }
+function cintaDetalle(id){
+  const r=insumos.rec[id],b=insumos.stk[id];if(!r||!b)return;
+  const ts=b.desdeTs||0,filas=[];let tot=0;
+  pedidos.forEach(p=>{
+    if(pedCreado(p)<ts)return;
+    (p.items||[]).forEach(i=>{
+      const t=i.tipo||'',n=i.cant||1,sw=i.swap||'';let m=0,que='';
+      if(t.includes('Collar')||(t.includes('Correa')&&sw==='collar')){if(colorCollar(i)===r.color){m=metrosCollar(i.talle)*n;que='collar';}}
+      else if(t.includes('Correa')&&sw!=='cinturon'){if(colorEfectivo(i)===r.color){m=metrosCorrea(i.largo)*n;que='correa '+(i.largo||1.2)+' m';}}
+      if(m>0){tot+=m;filas.push(`<tr><td>#${p.num&&p.num<1e6?p.num:'—'} ${escT(p.cliente||p.nombre||'')}</td><td>${escT(t)} ${escT(i.modelo||'')} ×${n}</td><td>${que}</td><td style="text-align:right"><b>${Math.round(m*100)/100} m</b></td></tr>`);}
+    });
+  });
+  const f=ts?new Date(ts).toLocaleString('es-AR'):'?';
+  const ov=document.createElement('div');
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:14px';
+  ov.onclick=e=>{if(e.target===ov)ov.remove();};
+  ov.innerHTML=`<div style="background:#fff;border-radius:14px;max-width:640px;width:100%;max-height:85vh;overflow:auto;padding:16px;font-size:12.5px">
+    <div style="font-weight:800;font-size:14px;margin-bottom:4px">🔍 Cinta ${escT(r.color)}: de dónde sale el descuento</div>
+    <div style="color:var(--gray3);margin-bottom:8px">Contaste <b>${Math.round(b.stock*10)/10} m</b> el ${f}. Desde entonces se descontaron <b>${Math.round(tot*100)/100} m</b> (${filas.length} ítems) → quedan <b>${Math.round((b.stock-tot)*10)/10} m</b>. Si no hacés un recuento nuevo, cada pedido (aunque no se haya producido) resta.</div>
+    <table style="width:100%;border-collapse:collapse">${filas.join('')||'<tr><td>Nada todavía</td></tr>'}</table>
+    <button class="btn btn-pk" style="margin-top:12px;padding:10px" onclick="this.closest('div[style*=fixed]').remove()">Cerrar</button></div>`;
+  document.body.appendChild(ov);
+}
+// color de cinta cuando NO es el estándar del modelo (vacío si es el estándar)
+function cintaNoStd(i){
+  if(!i||!i.colorCorrea||i.tipo==='Correa'||i.tipo==='Arnés')return '';
+  const c=normColor(i.colorCorrea);
+  if(!c||c===colorModelo(i.modelo||''))return '';
+  return c.toUpperCase();
+}
+// "Rambo L correa negra 10mt": modelo, talle, correa [color si no es el estándar] [largo]
+function modTalleCorrea(i,largoX){
+  const tal=noTalleItem(i)?'':(i.talle&&i.talle!=='Sin talle'?' '+i.talle:'');
+  const col=cintaNoStd(i).toLowerCase();
+  let cor=largoX||'';
+  if(col&&!cor)cor=' correa';
+  if(!cor.startsWith(' correa'))return cor+tal;   // correa suelta, collar, arnés: como antes
+  const lg=cor.replace(/^ correa\s*/,'');
+  return tal+' correa'+(col?' '+col:'')+(lg?' '+lg:'');
+}
+const cintaTag=i=>cintaNoStd(i)?' <span style="background:#fef3c7;border-radius:5px;padding:0 5px;font-weight:800;color:#92400e">CINTA '+cintaNoStd(i)+'</span>':'';
 function stkInfo(id){
   const r=insumos.rec[id];if(!r)return null;
   const it=itemLabel(id),b=insumos.stk[id];
@@ -3889,7 +3930,7 @@ function renderFaltantes() {
             <label>Tengo <input type="number" step="1" value="${e.conBase?Math.round(e.restante*10)/10:''}" placeholder="—" onchange="insumoStockSet('${item.id}',this.value)" style="${mi}${e.conBase&&e.restante<0?';color:#dc2626;border-color:#dc2626;background:#fef2f2':''}"> m</label>
             <label>Mínimo <input type="number" min="0" step="1" value="${e.min}" onchange="insumoRecSet('${item.id}','min',this.value)" style="${mi}${e.auto?'':';border-color:#fbbf24;background:#fffbeb'}"> m</label>
             <span title="${e.info.fuente}">${e.g==='ribete'?'':'≈ '+Math.floor(e.min/1.42)+' correas · '}${e.auto?'automático (uso ≈ '+fmtN(e.info.sem)+' m/sem)':'<a href=\'#\' onclick=\"insumoRecSet(\''+item.id+'\',\'minauto\');return false\" style=\"color:var(--pink-dark)\">↺ volver a automático</a>'}</span>
-            <span>${e.rollo} m/rollo · se descuenta solo</span>
+            <span>${e.rollo} m/rollo · se descuenta solo${e.g==='cinta'&&e.conBase?` · <a href="#" onclick="cintaDetalle('${item.id}');return false" style="color:var(--pink-dark)">🔍 ver detalle</a>`:''}</span>
             <button onclick="insumoUnlink('${item.id}')" title="Desvincular" style="margin-left:auto;background:none;border:none;color:var(--gray3);font-size:13px;cursor:pointer">✕</button>
           </div>
         </div>`;
@@ -4216,7 +4257,7 @@ function renderIL(){
     const esCollarI=i.tipo==='Collar'||i.tipo==='Collar sublimado';
     const largoE=i.largo&&i.largo!=='1.20mt'?(esCorreaI?' '+i.largo:(esCollarI||i.tipo==='Arnés'||i.tipo==='Cinturón auto')?'':' correa '+i.largo):'';
     const swapE=i.swap?` (${swapLbls[i.swap]||i.swap})`:'';
-    const prodL=`${i.cant>1?i.cant+'× ':''}${tipoLabel}${i.modelo?' — '+i.modelo:''}${largoE}${noTalleItem(i)?'':i.talle&&i.talle!=='Sin talle'?' '+i.talle:''}${swapE}`;
+    const prodL=`${i.cant>1?i.cant+'× ':''}${tipoLabel}${i.modelo?' — '+i.modelo:''}${modTalleCorrea(i,largoE)}${swapE}`;
     const ex=[];
     if(i.pecho)ex.push('Pecho '+i.pecho+'cm');
     if(i.cuello)ex.push('Cuello '+i.cuello+'cm');
