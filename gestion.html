@@ -419,6 +419,8 @@ hr{border:none;border-top:1px solid var(--gray2);margin:12px 0}
       </div>
     </div>
 
+    <div id="bal-saldado"></div>
+
     <!-- FILTRO MES -->
     <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center">
       <select id="ing-mes" onchange="rVentas()" style="flex:1;padding:9px 12px;border:1.5px solid var(--gray2);border-radius:9px;font-family:'Nunito',sans-serif;font-size:13px;font-weight:700;background:var(--gray);-webkit-appearance:none">
@@ -464,6 +466,22 @@ hr{border:none;border-top:1px solid var(--gray2);margin:12px 0}
         </select>
       </div>
       <button class="btn btn-pk" onclick="addEgreso()" style="padding:11px">+ Agregar egreso</button>
+    </div>
+
+    <!-- 2b. SALDAR GANANCIAS -->
+    <div class="card">
+      <div class="card-ttl">💸 Saldar ganancias a los socios</div>
+      <div style="font-size:12px;color:var(--gray3);font-weight:600;margin:-4px 0 10px">Plata de ganancias que sale de la Caja MAMBO hacia la cuenta de Mariano o de Carolina. No es un gasto del negocio: queda registrada acá y se descuenta de "En caja tras saldar".</div>
+      <div class="fr2" style="margin-bottom:9px">
+        <div class="fg" style="margin:0"><label>Quién cobra</label><select id="ret-socio" style="-webkit-appearance:none;appearance:none"><option value="mariano">👤 Mariano</option><option value="carolina">👤 Carolina</option></select></div>
+        <div class="fg" style="margin:0"><label>Monto ($)</label><input id="ret-monto" type="number" inputmode="decimal" placeholder="0"></div>
+      </div>
+      <div class="fr2" style="margin-bottom:9px">
+        <div class="fg" style="margin:0"><label>Fecha</label><input id="ret-fecha" type="date"></div>
+        <div class="fg" style="margin:0"><label>Nota (opcional)</label><input id="ret-nota" type="text" placeholder="ej: ganancias de noviembre" autocomplete="off"></div>
+      </div>
+      <button class="btn btn-pk" onclick="addRetiro()" style="padding:11px">+ Registrar retiro</button>
+      <div id="ret-lista" style="margin-top:12px"></div>
     </div>
 
     <!-- 3. REEMBOLSOS PENDIENTES -->
@@ -2308,6 +2326,62 @@ function rPedidos(){
   document.getElementById('p-list').innerHTML=list.length?list.map(p=>pedidoBlock(p,false)).join(''):emptyH('🐾','Sin pedidos en este filtro');
 }
 
+// ══════════ SALDAR GANANCIAS A LOS SOCIOS (retiros de la Caja MAMBO) ══════════
+// No son egresos del negocio: es plata de ganancias que sale de la caja hacia la cuenta de cada socio.
+let retirosData={lista:[]};
+const SOCIOS={mariano:'Mariano',carolina:'Carolina'};
+const hoyLocal=()=>new Date().toLocaleDateString('sv-SE');
+const escT=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function loadRetiros(){
+  try{
+    const r=await fetch(`${SUPA_URL}/rest/v1/faltantes?select=data&id=eq.mambo_retiros`,{headers:supaHeaders});
+    const d=await r.json();
+    if(d&&d[0]&&d[0].data&&Array.isArray(d[0].data.lista))retirosData=d[0].data;
+  }catch(e){}
+  try{rVentas();}catch(e){}
+}
+async function saveRetiros(){
+  try{
+    const r=await fetch(`${SUPA_URL}/rest/v1/faltantes`,{method:'POST',headers:{...supaHeaders,'Prefer':'resolution=merge-duplicates'},body:JSON.stringify({id:'mambo_retiros',data:retirosData})});
+    if(!r.ok)throw new Error(r.status);
+    return true;
+  }catch(e){toast('⚠️ No se pudo guardar el retiro. Probá de nuevo.');return false;}
+}
+async function addRetiro(){
+  const socio=document.getElementById('ret-socio').value;
+  const monto=Math.round((parseFloat(document.getElementById('ret-monto').value)||0)*100)/100;
+  if(!SOCIOS[socio]){toast('Elegí quién cobra');return;}
+  if(!(monto>0)){toast('Ingresá un monto');return;}
+  const item={id:Date.now()+'',socio,monto,fecha:document.getElementById('ret-fecha').value||hoyLocal(),nota:document.getElementById('ret-nota').value.trim().slice(0,120)};
+  retirosData.lista.push(item);
+  if(!(await saveRetiros())){retirosData.lista=retirosData.lista.filter(x=>x.id!==item.id);return;}
+  document.getElementById('ret-monto').value='';document.getElementById('ret-nota').value='';
+  toast('💸 Ganancia saldada a '+SOCIOS[socio]+': '+fmt(monto));
+  rVentas();
+}
+async function delRetiro(id){
+  const x=retirosData.lista.find(r=>r.id===id);if(!x)return;
+  if(!confirm('¿Borrar el retiro de '+fmt(x.monto)+' de '+SOCIOS[x.socio]+'?'))return;
+  retirosData.lista=retirosData.lista.filter(r=>r.id!==id);
+  if(!(await saveRetiros())){retirosData.lista.push(x);}
+  rVentas();
+}
+function rRetiros(mes,balance){
+  const lista=(retirosData.lista||[]).filter(r=>!mes||(r.fecha||'').startsWith(mes)).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')||b.id.localeCompare(a.id));
+  const tot={mariano:0,carolina:0};lista.forEach(r=>{if(tot[r.socio]!=null)tot[r.socio]+=r.monto||0;});
+  const totalSaldado=tot.mariano+tot.carolina;
+  const s=document.getElementById('bal-saldado');
+  if(s)s.innerHTML=`<div style="display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12.5px;font-weight:700;background:#fff;border:1.5px solid var(--gray2);border-radius:10px;padding:9px 12px;margin-bottom:12px">
+    <span>💸 Ganancias saldadas: <b>${fmt(totalSaldado)}</b></span>
+    <span style="color:var(--gray3)">Mariano ${fmt(tot.mariano)} · Carolina ${fmt(tot.carolina)}</span>
+    <span style="margin-left:auto">En caja tras saldar: <b style="color:${balance-totalSaldado>=0?'var(--green)':'var(--red)'}">${fmt(balance-totalSaldado)}</b></span></div>`;
+  const el=document.getElementById('ret-lista');if(!el)return;
+  el.innerHTML=lista.length?lista.map(r=>`<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--gray2);font-size:13px">
+      <div style="flex:1;min-width:0"><b>${SOCIOS[r.socio]||escT(r.socio)}</b> · ${escT(r.fecha)}${r.nota?`<div style="font-size:11.5px;color:var(--gray3)">${escT(r.nota)}</div>`:''}</div>
+      <div style="font-weight:800">${fmt(r.monto)}</div>
+      <button onclick="delRetiro('${escT(r.id)}')" style="background:none;border:none;color:var(--gray3);font-size:15px;cursor:pointer">✕</button></div>`).join('')
+    :'<div style="color:var(--gray3);font-size:13px;text-align:center;padding:10px">Todavía no registraste retiros</div>';
+}
 function rVentas(){
   const CAT_LABELS={marroquineria:'Marroquinería',correo:'Correo / Rótulos',insumos:'Insumos',publicidad:'Publicidad',servicios:'Servicios',otro:'Otro'};
   const mesFiltro=document.getElementById('ing-mes')?.value||'';
@@ -2318,6 +2392,7 @@ function rVentas(){
     const meses=new Set();
     pedReales().forEach(p=>{if(p.fecha)meses.add(p.fecha.slice(0,7));});
     egresos.forEach(e=>{if(e.fecha)meses.add(e.fecha.slice(0,7));});
+    (retirosData.lista||[]).forEach(e=>{if(e.fecha)meses.add(e.fecha.slice(0,7));});
     const sorted=[...meses].sort((a,b)=>b.localeCompare(a));
     const curVal=mesSelect.value;
     mesSelect.innerHTML='<option value="">Todo el período</option>'+sorted.map(m=>{
@@ -2343,6 +2418,7 @@ function rVentas(){
   document.getElementById('bal-net').style.color=balance>=0?'var(--green)':'var(--red)';
   document.getElementById('bal-ing-s').textContent=filtPed.length+' pedidos';
   document.getElementById('bal-egr-s').textContent=filtEgr.length+' registros';
+  try{rRetiros(mesFiltro,balance);}catch(e){}
 
   // Build byM: group ingresos and egresos by month
   const byM={};
@@ -4495,7 +4571,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){authEnsur
 window.addEventListener('online',()=>{if(_pend.length)authEnsure().then(ok=>{if(ok===true)replayPend();});});
 
 // ══════════ RESUMEN PARA WHATSAPP ══════════
-const ALIAS_RESUMEN='MAMBO.ARGENTINA (Mariano Nahuel Arbotto)';
+const ALIAS_RESUMEN='MAMBO.ACCESORIOS (Carolina Arbotto)';
 const arsM=n=>'$ '+Math.round(n).toLocaleString('es-AR');
 function bloquesResumen(p){
   const bl=[],items=p.items||[];
@@ -4645,7 +4721,7 @@ async function loadData(){
   loadFaltantes();
   loadInsumos();
   loadStockMin();
-  loadCodigos();
+  loadCodigos();loadRetiros();
   initVista(); // Re-apply vista after data loads so tabla renders with actual data
 }
 // ══════════ UNDO / REDO ══════════
