@@ -3456,9 +3456,12 @@ function cintaDetalle(id){
     if(pedCreado(p)<ts)return;
     (p.items||[]).forEach(i=>{
       const t=i.tipo||'',n=i.cant||1,sw=i.swap||'';let m=0,que='';
-      if(t.includes('Collar')||(t.includes('Correa')&&sw==='collar')){if(colorCollar(i)===r.color){m=metrosCollar(i.talle)*n;que='collar';}}
-      else if(t.includes('Correa')&&sw!=='cinturon'){if(colorEfectivo(i)===r.color){m=metrosCorrea(i.largo)*n;que='correa '+(i.largo||1.2)+' m';}}
-      if(m>0){tot+=m;filas.push(`<tr><td>#${p.num&&p.num<1e6?p.num:'—'} ${escT(p.cliente||p.nombre||'')}</td><td>${escT(t)} ${escT(i.modelo||'')} ×${n}</td><td>${que}</td><td style="text-align:right"><b>${Math.round(m*100)/100} m</b></td></tr>`);}
+      const add=(m,que)=>{if(m>0){tot+=m;filas.push(`<tr><td>#${p.num&&p.num<1e6?p.num:'—'} ${escT(p.cliente||p.nombre||'')}</td><td>${escT(t)} ${escT(i.modelo||'')} ×${n}</td><td>${que}</td><td style="text-align:right"><b>${Math.round(m*100)/100} m</b></td></tr>`);}};
+      if(t.includes('Collar')&&colorCollar(i)===r.color)add(metrosCollar(i.talle)*n,'collar');
+      if(t.includes('Correa')){
+        if(sw==='collar'){if(colorCollar(i)===r.color)add(metrosCollar(i.talle)*n,'collar (cambia correa)');}
+        else if(sw!=='cinturon'&&colorEfectivo(i)===r.color)add(metrosCorrea(i.largo)*n,'correa '+(i.largo||'1.20mt'));
+      }
     });
   });
   const f=ts?new Date(ts).toLocaleString('es-AR'):'?';
@@ -4870,7 +4873,10 @@ function rAlertas(){
     Object.keys(insumos.rec||{}).forEach(id=>{
       const e=stkInfo(id);if(!e||!e.conBase)return;
       const nom=itemLabel(id).label||id;
-      if(e.restante<0)crit.push({id,txt:nom+' (faltan '+fmtN(Math.ceil(-e.restante))+')'});
+      if(e.restante<0){
+        if(e.rollo){const ro=Math.ceil(-e.restante/e.rollo-1e-9);crit.push({id,txt:nom+' (falta'+(ro>1?'n ':' ')+ro+' rollo'+(ro>1?'s':'')+' · '+fmtN(Math.ceil(-e.restante))+' m)'});}
+        else{const fu=Math.ceil(-e.restante-1e-9);crit.push({id,txt:nom+' (falta'+(fu>1?'n ':' ')+fmtN(fu)+(fu>1?' unidades':' unidad')+')'});}
+      }
       else if(e.faltan>0)warn.push(nom);
     });
     ['panal','goma'].forEach(m=>{const e=insumoEstado(m);if(!e)return;const nom=m==='panal'?'Panal':'Goma';if(e.restante<0)crit.push({id:m,txt:nom+' (faltan '+fmtN(Math.ceil(-e.restante))+')'});else if(e.st==='comprar')warn.push(nom);});
