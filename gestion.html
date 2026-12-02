@@ -324,7 +324,7 @@ hr{border:none;border-top:1px solid var(--gray2);margin:12px 0}
   <div class="nt" data-s="faltantes" onclick="goTab(this)">🛒 Faltantes<span id="faltantes-badge" style="display:none;background:#dc2626;color:#fff;font-size:9px;font-weight:800;padding:1px 5px;border-radius:10px;margin-left:4px;vertical-align:middle"></span></div>
   <div class="nt" data-s="bordados" onclick="goTab(this)">🧵 Bordados</div>
   <div class="nt" data-s="stock" onclick="goTab(this)">📦 Stock</div>
-  <div class="nt" data-s="precios" onclick="goTab(this)">💰 Precios</div>
+  <div class="nt" data-s="precios" onclick="goTab(this)">💰 Precios y productos</div>
   <div class="nt" data-s="facturacion" onclick="goTab(this)">🧾 Facturación</div>
 </nav>
 
@@ -574,10 +574,10 @@ hr{border:none;border-top:1px solid var(--gray2);margin:12px 0}
 
   <!-- ═══ PRECIOS ═══ -->
   <section class="sec" id="s-precios">
-    <div class="sh"><h2>Precios</h2>
+    <div class="sh"><h2>Precios y productos</h2>
       <button onclick="savePrecios()" style="background:var(--pink-dark);color:white;border:none;border-radius:9px;padding:8px 16px;font-family:'Nunito',sans-serif;font-size:12px;font-weight:800;cursor:pointer">💾 Guardar precios</button>
     </div>
-    <div style="font-size:12px;color:var(--gray3);font-weight:600;margin-bottom:14px">Editá los precios y guardá. Se usarán como base al crear nuevos pedidos.</div>
+    <div style="font-size:12px;color:var(--gray3);font-weight:600;margin-bottom:14px">Editá los precios y los productos y guardá. Los precios se usan en el shop y como base al crear pedidos.</div>
     <div id="precios-content"></div>
   </section>
 
@@ -1375,6 +1375,7 @@ const PRECIOS_DEFAULT={
   'Mambo x2 (2 arneses)':      {transf:65990, mp:75000, cuotas:3, xCuota:25000},
   'Mambo x2 + 2 correas':      {transf:79990, mp:89970, cuotas:3, xCuota:29990},
   'Correa sola':               {transf:12000, mp:16800, cuotas:3, xCuota:5600},
+  'Collar con identificación bordada': {transf:19000, mp:26600, cuotas:3, xCuota:8867},
   'Identificación collar':     {transf:7000, mp:9800, cuotas:3, xCuota:3267},
   'Correa sola — 1.20mt': {transf:12000, mp:16800, cuotas:3, xCuota:5600},
   'Correa sola — 2mt': {transf:14000, mp:19600, cuotas:3, xCuota:6533},
@@ -1399,14 +1400,19 @@ function updateCuota(inp){
   if(el) el.textContent=Math.round(mp/3).toLocaleString('es-AR');
 }
 
-async function savePrecios(){
+function leerPreciosInputs(){
   document.querySelectorAll('.precio-input').forEach(inp=>{
     const prod=inp.dataset.prod;
     const campo=inp.dataset.campo;
     if(preciosData[prod]) preciosData[prod][campo]=parseFloat(inp.value)||0;
   });
+}
+async function savePrecios(){
+  leerPreciosInputs();
+  extrasLista().forEach(k=>{const q=preciosData[k];if(q&&q.transf>0&&!(q.mp>0))q.mp=prodMpAuto(q.transf);});
   if(preciosData['Correa sola — 1.20mt']) preciosData['Correa sola']=Object.assign({},preciosData['Correa sola — 1.20mt']);
   Object.keys(preciosData).forEach(prod=>{
+    if(prod[0]==='_'||!preciosData[prod])return;
     preciosData[prod].xCuota=Math.round((preciosData[prod].mp||0)/3);
   });
   await fetch(`${SUPA_URL}/rest/v1/precios`,{
@@ -1414,7 +1420,7 @@ async function savePrecios(){
     headers:{...supaHeaders,'Prefer':'resolution=merge-duplicates'},
     body:JSON.stringify({id:'mambo_precios', data:preciosData})
   });
-  toast('💰 Precios guardados');
+  toast('💰 Precios y productos guardados');
 }
 
 async function saveStock(){
@@ -1425,10 +1431,49 @@ async function saveStock(){
   });
 }
 
+// ══════════ TARJETAS DEL SHOP (sus links) + PRODUCTOS EXTRA EN EL LISTADO DE PRECIOS ══════════
+// Las tarjetas del shop son artesanales: se crean y editan desde el chat con Claude, no desde acá.
+const PROD_FIJOS=[['arnes','Arnés + identificación',1],['combo1','Combo 1',1],['combo2','Combo 2',1],['combox2a','MAMBO® x2 Arneses',1],['combox2c','MAMBO® x2 + Correas',1],['collar','Collar',1],['correa','Correa',1],['cinturon','Cinturón auto',1],
+  ['identificacion','Identificación bordada (sola)',0]];   // 1 = publicado en la portada, 0 = solo por link
+const prodLink=id=>SHOP_LINK+'?producto='+encodeURIComponent(id);
+function prodCopiarLink(id){
+  const u=prodLink(id);
+  (navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('🔗 Link copiado'),()=>prompt('Copiá el link:',u));
+}
+function prodMpAuto(t){return Math.round((+t||0)*1.4/10)*10;}
+function extrasLista(){if(!Array.isArray(preciosData._extras))preciosData._extras=[];return preciosData._extras;}
+function precioExtraNuevo(){
+  const n=(prompt('Nombre del producto para el listado de precios (ej: Collar con identificación bordada):')||'').trim();
+  if(!n)return;
+  if(preciosData[n]){toast('Ya existe un precio con ese nombre');return;}
+  leerPreciosInputs();
+  preciosData[n]={transf:0,mp:0,cuotas:3,xCuota:0};extrasLista().push(n);
+  rPrecios();toast('Agregado al final de la tabla: cargale el precio y guardá.');
+  setTimeout(()=>{const e=document.querySelector(`.precio-input[data-prod="${CSS.escape(n)}"][data-campo="transf"]`);if(e){e.scrollIntoView({block:'center'});e.focus();}},50);
+}
+function precioExtraBorrar(k){
+  if(!confirm('¿Sacar "'+k+'" del listado de precios?'))return;
+  leerPreciosInputs();delete preciosData[k];preciosData._extras=extrasLista().filter(x=>x!==k);rPrecios();
+}
+function precioAutoMp(inp){
+  const key=inp.dataset.prod;if(!extrasLista().includes(key))return;
+  const mp=document.querySelector(`.precio-input[data-prod="${CSS.escape(key)}"][data-campo="mp"]`);
+  if(mp&&!(parseFloat(mp.value)>0)){mp.value=prodMpAuto(inp.value);updateCuota(mp);}
+}
+function rProductosHtml(){
+  const fijos=PROD_FIJOS.map(([id,n,pub])=>`<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--gray2);font-size:13px"><b style="flex:1">${n}</b><span style="font-size:11px;color:var(--gray3)">${pub?'en la portada':'solo por link'}</span><button class="btn" style="width:auto;padding:4px 9px;font-size:11px;background:#fff;color:#111;border:1.5px solid var(--gray2)" onclick="prodCopiarLink('${id}')">🔗 Link</button></div>`).join('');
+  return `<div style="font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:.5px;margin-bottom:6px">🛍️ Tarjetas del shop y sus links</div>
+    <div class="card" style="padding:14px">
+      <div style="font-size:12px;color:var(--gray3);font-weight:600;margin-bottom:6px">Cada tarjeta es un producto con sus variantes (largo, talle…) y sus precios. Las tarjetas se crean y editan desde el chat con Claude; acá las ves ordenadas y copiás su link.</div>
+      ${fijos}
+    </div>`;
+}
 function rPrecios(){
   const el=document.getElementById('precios-content');
   if(!el)return;
   el.innerHTML=`
+    ${rProductosHtml()}
+    <div style="font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:.5px;margin:18px 0 8px">💰 Precios de los productos de la tienda</div>
     <div class="card" style="padding:0;overflow:hidden">
       <table style="width:100%;border-collapse:collapse;font-size:12px">
         <thead><tr style="background:var(--black);color:white">
@@ -1438,11 +1483,11 @@ function rPrecios(){
           <th style="padding:10px 8px;text-align:center;font-family:'Bebas Neue',sans-serif;font-size:11px;color:var(--pink)">3 cuotas de</th>
         </tr></thead>
         <tbody>
-          ${Object.entries(preciosData).filter(([prod])=>prod!=='Correa sola').map(([prod,p],i)=>`
+          ${Object.entries(preciosData).filter(([prod])=>prod!=='Correa sola'&&prod[0]!=='_').map(([prod,p],i)=>`
             <tr style="background:${i%2===0?'var(--gray)':'white'}">
-              <td style="padding:8px 12px;font-weight:700;font-size:12px">${prod}</td>
+              <td style="padding:8px 12px;font-weight:700;font-size:12px">${prod}${(preciosData._extras||[]).includes(prod)?` <button onclick='precioExtraBorrar(${JSON.stringify(prod).replace(/'/g,"&#39;")})' title="Sacar del listado" style="background:none;border:none;color:#dc2626;font-size:13px;cursor:pointer">✕</button>`:''}</td>
               <td style="padding:6px 8px;text-align:center">
-                <input class="precio-input" data-prod="${prod}" data-campo="transf" type="number" value="${p.transf}" style="width:90px;text-align:center;border:1.5px solid var(--gray2);border-radius:7px;padding:4px 6px;font-family:'Nunito',sans-serif;font-size:12px;font-weight:700">
+                <input class="precio-input" data-prod="${prod}" data-campo="transf" onchange="precioAutoMp(this)" type="number" value="${p.transf}" style="width:90px;text-align:center;border:1.5px solid var(--gray2);border-radius:7px;padding:4px 6px;font-family:'Nunito',sans-serif;font-size:12px;font-weight:700">
               </td>
               <td style="padding:6px 8px;text-align:center">
                 <input class="precio-input" data-prod="${prod}" data-campo="mp" type="number" value="${p.mp}" oninput="updateCuota(this)" style="width:90px;text-align:center;border:1.5px solid var(--gray2);border-radius:7px;padding:4px 6px;font-family:'Nunito',sans-serif;font-size:12px;font-weight:700">
@@ -1452,6 +1497,8 @@ function rPrecios(){
         </tbody>
       </table>
     </div>
+    <button class="btn" style="width:auto;padding:10px 16px;margin-top:10px;background:#fff;color:#111;border:1.5px solid #111" onclick="precioExtraNuevo()">+ Agregar producto al listado de precios</button>
+    <div style="font-size:11px;color:var(--gray3);margin-top:4px">Suma una línea de precio (queda para pedidos y cuentas). Para que tenga tarjeta en el shop, pedímelo en el chat.</div>
     <div class="card" style="margin-top:16px;padding:14px">
       <div style="font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:.5px">🏷️ Códigos de descuento (CLUB MAMBOTEAM)</div>
       <div style="font-size:12px;color:var(--gray3);margin:4px 0 10px">El cliente lo escribe en el carrito (o entra por tu link con el código ya puesto). El descuento se aplica sobre el precio del medio de pago elegido y el servidor lo vuelve a verificar. No incluye el envío.</div>
@@ -1472,7 +1519,7 @@ function codigoFila(c,i){
   const inp='width:auto;border:1.5px solid var(--gray2);border-radius:8px;padding:6px 8px;font-family:inherit;font-size:13px;font-weight:700;background:#fff';
   const u=c.codigo?codUsos(c.codigo):0;
   const fijo=!!c.fijoT||c.tipo==='fijo';
-  const prods=Object.keys(preciosData).filter(k=>!/^(Env[ií]o|Identificaci)/.test(k));
+  const prods=Object.keys(preciosData).filter(k=>k[0]!=='_'&&!/^(Env[ií]o|Identificaci)/.test(k));
   const chip=(arr,v,fn)=>{const on=(arr||[]).includes(v);return `<button type="button" onclick="${fn}" style="width:auto;border:1.5px solid ${on?'var(--pink-dark)':'var(--gray2)'};background:${on?'var(--pink-dark)':'#fff'};color:${on?'#fff':'#111'};border-radius:14px;padding:3px 10px;font-size:11.5px;font-weight:800;cursor:pointer;font-family:inherit">${v}</button>`;};
   const quien=((c.productos||[]).length||(c.modelos||[]).length)
     ?`Aplica solo a: <b>${(c.productos||[]).length?c.productos.join(' / '):'todos los productos'}</b>${(c.modelos||[]).length?' · modelos <b>'+c.modelos.join(', ')+'</b>':''}`
@@ -4541,7 +4588,7 @@ function itemsMP(p){
     else if(t.startsWith('Combo 1'))keys=['Combo 1 — '+lg];
     else if(t.startsWith('Combo 2'))keys=['Combo 2 — '+lg];
     else if(t==='Correa')keys=['Correa sola — '+lg];
-    else if(t==='Collar'){keys=['Collar solo'];if((i.bordado||'').trim())keys.push('Identificación collar');}
+    else if(t==='Collar'){keys=['Collar solo'];if((i.bordado||'').trim()){if((preciosData['Collar con identificación bordada']||{}).mp>0)keys=['Collar con identificación bordada'];else keys.push('Identificación collar');}}
     else if(t==='Collar sublimado')keys=['Collar sublimado'];
     else if(t.startsWith('Cinturón'))keys=['Cinturón seguridad auto'];
     else{sinPrecio.push(t||'ítem');return;}

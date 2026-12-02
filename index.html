@@ -912,6 +912,7 @@ const FOTOS_COMBOS = {
   correa: 'CorreaSola.png',
   collar: 'Collar.jpg',
   cinturon: 'Cinto.jpg',
+  identificacion: 'Identificacion.jpg',
 };
 
 const MODELOS=['Rojo','Sunset','Naranja','Amarillo','Verde Fluo','Bordeaux','Fucsia','Rosa','Rosa Brillito','Ojitos','Paris','Summer Rosa','Lila','Violeta','Rainbow','Jean','Azul','Van Gogh','Turquesa','Celeste','Rambo','Rambo Azul','Argentino','Summer Celeste','Rock!','Pu Negro','Rambo Negro','Pampa Bordeaux','Pampa'];
@@ -928,9 +929,22 @@ const COMBOS=[
   {id:'cinturon',name:'Cinturón auto',desc:'Cinturón de seguridad para auto',emoji:'🚗',badge:'',key:'Cinturón seguridad auto',hasCorrea:false,isX2:false,cc:'card-bordo'},
 ];
 
-const PRECIOS_DEFAULT={'Arnés solo':{transf:41990,mp:65970,xCuota:21990},'Collar solo':{transf:12000,mp:16800,xCuota:5600},'Correa sola':{transf:12000,mp:16800,xCuota:5600},'Identificación collar':{transf:7000,mp:9800,xCuota:3267},'Correa sola — 1.20mt':{transf:12000,mp:16800,xCuota:5600},'Correa sola — 2mt':{transf:14000,mp:19600,xCuota:6533},'Correa sola — 3mt':{transf:16000,mp:22400,xCuota:7467},'Correa sola — 4mt':{transf:18000,mp:25200,xCuota:8400},'Correa sola — 5mt':{transf:20000,mp:28000,xCuota:9333},'Correa sola — 10mt':{transf:27000,mp:37800,xCuota:12600},'Combo 1 — 1.20mt':{transf:49990,mp:65970,xCuota:21990},'Combo 1 — 2mt':{transf:51990,mp:69870,xCuota:23290},'Combo 1 — 3mt':{transf:53990,mp:73770,xCuota:24590},'Combo 1 — 4mt':{transf:55990,mp:76470,xCuota:25490},'Combo 1 — 5mt':{transf:57990,mp:79170,xCuota:26390},'Combo 1 — 10mt':{transf:64990,mp:89970,xCuota:29990},'Combo 2 — 1.20mt':{transf:61990,mp:77990,xCuota:25997},'Combo 2 — 2mt':{transf:63990,mp:81870,xCuota:27290},'Combo 2 — 3mt':{transf:65990,mp:85770,xCuota:28590},'Combo 2 — 4mt':{transf:67990,mp:89670,xCuota:29890},'Combo 2 — 5mt':{transf:69990,mp:93570,xCuota:31190},'Combo 2 — 10mt':{transf:76990,mp:102570,xCuota:34190},'Collar sublimado':{transf:19990,mp:27990,xCuota:9330},'Mambo x2 (2 arneses)':{transf:65990,mp:75000,xCuota:25000},'Mambo x2 + 2 correas':{transf:79990,mp:89970,xCuota:29990},'Cinturón seguridad auto':{transf:12000,mp:16800,xCuota:5600},'Envío a domicilio':{transf:7000,mp:0,xCuota:0}};
+const PRECIOS_DEFAULT={'Arnés solo':{transf:41990,mp:65970,xCuota:21990},'Collar solo':{transf:12000,mp:16800,xCuota:5600},'Correa sola':{transf:12000,mp:16800,xCuota:5600},'Collar con identificación bordada':{transf:19000,mp:26600,xCuota:8867},'Identificación collar':{transf:7000,mp:9800,xCuota:3267},'Correa sola — 1.20mt':{transf:12000,mp:16800,xCuota:5600},'Correa sola — 2mt':{transf:14000,mp:19600,xCuota:6533},'Correa sola — 3mt':{transf:16000,mp:22400,xCuota:7467},'Correa sola — 4mt':{transf:18000,mp:25200,xCuota:8400},'Correa sola — 5mt':{transf:20000,mp:28000,xCuota:9333},'Correa sola — 10mt':{transf:27000,mp:37800,xCuota:12600},'Combo 1 — 1.20mt':{transf:49990,mp:65970,xCuota:21990},'Combo 1 — 2mt':{transf:51990,mp:69870,xCuota:23290},'Combo 1 — 3mt':{transf:53990,mp:73770,xCuota:24590},'Combo 1 — 4mt':{transf:55990,mp:76470,xCuota:25490},'Combo 1 — 5mt':{transf:57990,mp:79170,xCuota:26390},'Combo 1 — 10mt':{transf:64990,mp:89970,xCuota:29990},'Combo 2 — 1.20mt':{transf:61990,mp:77990,xCuota:25997},'Combo 2 — 2mt':{transf:63990,mp:81870,xCuota:27290},'Combo 2 — 3mt':{transf:65990,mp:85770,xCuota:28590},'Combo 2 — 4mt':{transf:67990,mp:89670,xCuota:29890},'Combo 2 — 5mt':{transf:69990,mp:93570,xCuota:31190},'Combo 2 — 10mt':{transf:76990,mp:102570,xCuota:34190},'Collar sublimado':{transf:19990,mp:27990,xCuota:9330},'Mambo x2 (2 arneses)':{transf:65990,mp:75000,xCuota:25000},'Mambo x2 + 2 correas':{transf:79990,mp:89970,xCuota:29990},'Cinturón seguridad auto':{transf:12000,mp:16800,xCuota:5600},'Envío a domicilio':{transf:7000,mp:0,xCuota:0}};
 
 let precios={},carrito=[],envioTipo='sucursal',envioCosto=0,curProd=null;
+
+// ── PRODUCTOS PROPIOS (se crean en Gestión > Precios y productos; viven en precios._productos) ──
+const PROD_DEFAULT=[{id:'identificacion',nombre:'Identificación bordada',desc:'Identificación bordada sola: nombre, uno o dos teléfonos y emoji o foto de tu mascota.',emoji:'🧵',key:'Identificación collar',publicado:false,ident:true,variantes:[]}];
+function cargarCustom(){
+  for(let i=COMBOS.length-1;i>=0;i--)if(COMBOS[i].custom)COMBOS.splice(i,1);
+  const l=PROD_DEFAULT;   // las tarjetas extra se definen acá en el código (se piden por chat)
+  l.forEach(p=>{
+    if(!p||!p.id||!p.key||COMBOS.some(c=>c.id===p.id))return;
+    if(!((precios[p.key]||{}).transf>0))return;   // sin precio cargado no se muestra
+    COMBOS.push({id:p.id,custom:true,short:p.nombre,name:p.nombre,desc:p.desc||'',descCard:p.desc||'',emoji:p.emoji||'🛍️',badge:'',key:p.key,hasCorrea:false,isX2:false,cc:'card-negro',publicado:p.publicado!==false,ident:!!p.ident,
+      variantes:(p.variantes||[]).map(v=>({n:v.n,key:p.key+' — '+v.n})).filter(v=>(precios[v.key]||{}).transf>0)});
+  });
+}
 
 // ── INIT ──
 async function init(){
@@ -940,6 +954,7 @@ async function init(){
     const d=await r.json();
     if(d&&d[0]&&d[0].data)precios=Object.assign({},PRECIOS_DEFAULT,d[0].data);
   }catch(e){}
+  try{cargarCustom();}catch(e){}
   renderCarrusel();
   renderCombos();
   const ed=document.getElementById('envio-dom-precio');if(ed)ed.textContent='+'+fmt(envioDom());
@@ -1124,7 +1139,7 @@ function buscar(v){
   if(QF){const g=document.getElementById('combos-grid'),r=g.getBoundingClientRect();if(r.top<80||r.top>innerHeight*0.7)g.scrollIntoView({behavior:'smooth',block:'start'});}
 }
 function renderCombos(){
-  const lista=COMBOS.filter(c=>!QF||coincide(c,QF));
+  const lista=COMBOS.filter(c=>c.publicado!==false&&(!QF||coincide(c,QF)));
   if(!lista.length){document.getElementById('combos-grid').innerHTML='<div class="sin-res">No encontramos lo que buscás 🐾<br><span>Probá con arnés, correa, collar, combo, o el nombre de un modelo.</span></div>';return;}
   document.getElementById('combos-grid').innerHTML=lista.map(c=>{
     const p=getP(c,'1.20mt');const cu=p.xCuota||Math.round(p.mp/3)||0;
@@ -1167,7 +1182,68 @@ function abrirModal(id){
 function cerrarModal(e){if(e.target===document.getElementById('overlay'))cerrarModalBtn();}
 function cerrarModalBtn(){document.getElementById('overlay').classList.remove('open');document.body.style.overflow='';}
 
+function precioCustom(){
+  const c=curProd,v=(c.variantes||[]).find(x=>x.key===document.getElementById('m-var')?.value);
+  const n=Math.max(1,parseInt(document.getElementById('m-cant')?.value)||1);
+  const p=precios[v?v.key:c.key]||{transf:0,mp:0};
+  const a=document.getElementById('m-price');if(a)a.textContent=fmt(p.transf*n);
+  const cu=Math.round(((p.xCuota||Math.round((p.mp||0)/3))*n));
+  const b=document.getElementById('m-pmp');if(b)b.textContent=cu?'3x '+fmt(cu)+' con MercadoPago':'';
+}
+function onMVar(){precioCustom();}
+function onMCant(){
+  const n=Math.max(1,Math.min(10,parseInt(document.getElementById('m-cant').value)||1));
+  precioCustom();
+  const box=document.getElementById('m-idsx');if(!box)return;
+  let cur=box.querySelectorAll('.id-unit').length;
+  while(cur<n){cur++;const d=document.createElement('div');d.className='id-unit';d.innerHTML=idUnitHtml(cur);box.appendChild(d);_EMO_SLOT['m-bord-'+cur]='id'+cur;renderEmojis('m-emojis-'+cur,'m-bord-'+cur);}
+  while(cur>n){box.lastElementChild.remove();delete FOTOS_SUBIDAS['id'+cur];cur--;}
+}
+function idUnitHtml(k){
+  return `<div class="m-sec"><div class="m-sec-h"><i>${k}</i>Identificación ${k}</div><div class="fg"><div class="bord-hint">Nombre + hasta 2 teléfonos, y puede llevar <strong>un emoji</strong> o <strong>la foto de tu perri</strong> (o ninguno). <strong>La foto reemplaza al emoji: no van las dos cosas juntas.</strong> Ej: <strong>LUNA 1123456789 / 1187654321</strong></div>${fotoBloque('id'+k)}<input type="text" id="m-bord-${k}" placeholder="ej: LUNA 1123456789 / 1187654321" oninput="this.value=this.value.toUpperCase()" autocomplete="off"><div class="emoji-row" id="m-emojis-${k}"></div></div></div>`;
+}
+function renderModalCustom(){
+  FOTOS_SUBIDAS={};
+  const c=curProd,p=precios[c.key]||{transf:0,mp:0};const cu=p.xCuota||Math.round(p.mp/3)||0;
+  const vs=c.variantes||[];
+  const varF=vs.length?`<div class="m-sec"><div class="m-sec-h"><i>1</i>Opción</div><div class="fg"><select id="m-var" onchange="onMVar()"><option value="">Estándar — ${fmt(p.transf)}</option>${vs.map(v=>`<option value="${_esc(v.key)}">${_esc(v.n)} — ${fmt((precios[v.key]||{}).transf)}</option>`).join('')}</select></div></div>`:'';
+  const cantF=`<div class="fg"><label>Cantidad</label><select id="m-cant" onchange="onMCant()">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}">${n}</option>`).join('')}</select></div>`;
+  const fotoModal=FOTOS_COMBOS[c.id];
+  document.getElementById('modal-inner').innerHTML=`<div class="m-grid">
+    <div class="m-left"><div class="modal-img">${fotoModal?`<img src="${BASE_URL}${fotoModal}" alt="${_esc(c.name)}" decoding="async" onerror="this.replaceWith(document.createTextNode('${c.emoji}'))">`:c.emoji}<div class="modal-cap" id="m-cap"></div></div></div>
+    <div class="m-right">
+    <div class="m-head">
+      <div><div class="modal-tag">MAMBO®</div><div class="modal-name">${_esc(c.name)}</div></div>
+      <div class="m-pr"><div class="modal-price" id="m-price">${fmt(p.transf)}</div><div class="modal-price-mp" id="m-pmp">${cu?'3x '+fmt(cu)+' con MercadoPago':''}</div></div>
+    </div>
+    <div class="modal-desc">${_esc(c.desc)}</div>
+    <div class="m-body">${varF}<div class="m-sec">${cantF}</div>${c.ident?'<div id="m-idsx"></div>':''}</div>
+    <div class="m-cta"><button class="btn-primary" onclick="agregarCarrito()">🛒 Agregar al carrito</button></div>
+    </div></div>`;
+  if(c.ident){const box=document.getElementById('m-idsx');box.innerHTML='<div class="id-unit">'+idUnitHtml(1)+'</div>';_EMO_SLOT['m-bord-1']='id1';renderEmojis('m-emojis-1','m-bord-1');}
+}
+function agregarCustom(c){
+  const vk=document.getElementById('m-var')?.value||'';
+  const v=(c.variantes||[]).find(x=>x.key===vk);
+  const key=v?v.key:c.key,p=precios[key]||{};
+  const n=Math.max(1,Math.min(10,parseInt(document.getElementById('m-cant')?.value)||1));
+  const bords=[];
+  if(c.ident){
+    for(let k=1;k<=n;k++){
+      const ii=document.getElementById('m-bord-'+k);const b=(ii?.value||'').trim();
+      if(!b){if(ii){ii.style.borderColor='#dc2626';ii.style.background='#fef2f2';ii.scrollIntoView({block:'center'});ii.focus();ii.addEventListener('input',()=>{ii.style.borderColor='';ii.style.background='';},{once:true});}toast('⚠️ Escribí el nombre para la identificación'+(n>1?' '+k:''),4000);return;}
+      bords.push(b);
+    }
+  }
+  const nom=(c.short||c.name)+(v?' — '+v.n:'');
+  for(let k=1;k<=n;k++){
+    carrito.push({id:Date.now()+k+'',prodId:c.id,nombre:nom,emoji:c.emoji,modelo:'',bordado:bords[k-1]||'',bordadoCollar:'',extra:'',pecho:'',cuello:'',conCollar:false,foto:c.ident?(FOTOS_SUBIDAS['id'+k]||''):'',fotoCollar:'',collarIgual:false,largo:'',swap:'',swapLabel:'',precio:p.transf||0,tipo:nom,talle:'',colorCorrea:'',conArnes:false,pk:key,pdiv:1});
+  }
+  FOTOS_SUBIDAS={};updateUI();cerrarModalBtn();abrirDrawer();
+}
+
 function renderModal(){
+  if(curProd&&curProd.custom)return renderModalCustom();
   FOTOS_SUBIDAS={};
   const c=curProd;const p=getP(c,'1.20mt');const cu=p.xCuota||Math.round(p.mp/3)||0;
   const hasMod=!['collar','correa','cinturon'].includes(c.id);
@@ -1220,11 +1296,13 @@ function renderSingle(c,hasMod,hasColor,hasBord,secArn,secAcc){
   return`${secArn||''}${ident}${hasColor?`<div class="fg"><label>Color</label><input type="text" id="m-color" placeholder="ej: Negro, Rosa, Celeste…"></div>`:''}${secAcc||''}`;
 }
 
+const COLLAR_ID_KEY='Collar con identificación bordada';
+function collarIdKey(){return ((precios[COLLAR_ID_KEY]||{}).transf>0)?COLLAR_ID_KEY:'';}
 function exIdC(){return precios['Identificación collar']||PRECIOS_DEFAULT['Identificación collar'];}
 function bordOpc(c){
   const e=exIdC();const conArnes=c.id!=='collar';
   const foto=FOTO_ACTIVA?`<div class="foto-box" style="padding:8px 10px;margin-bottom:8px"><div class="foto-info"><label class="foto-btn">📷 Subir foto del collar<input type="file" accept="image/*" hidden onchange="subirFoto(this,'c')"></label><div class="foto-est" id="foto-est-c"></div></div></div>`:'';
-  return`<div class="fg bord-opc"><label class="chk-idc"><input type="checkbox" id="m-idc" onchange="toggleIdC()"> 🧵 ${conArnes?'Agregar identificación bordada al collar, con los <b>mismos datos y foto/emoji</b> que la del arnés':'Agregar identificación bordada al collar'} <b>+${fmt(e.transf)}</b></label>
+  return`<div class="fg bord-opc"><label class="chk-idc"><input type="checkbox" id="m-idc" onchange="toggleIdC()"> 🧵 ${conArnes?'Agregar identificación bordada al collar, con los <b>mismos datos y foto/emoji</b> que la del arnés':'Agregar identificación bordada al collar'} ${(!conArnes&&collarIdKey())?`<b>· el collar con identificación queda en ${fmt(precios[COLLAR_ID_KEY].transf)}</b>`:`<b>+${fmt(e.transf)}</b>`}</label>
     <div id="m-idc-box" style="display:none">
       ${conArnes?`<div id="m-idc-igual-nota" class="bord-hint" style="margin:2px 0 8px">Se borda en el collar lo mismo que escribas en la identificación del arnés (nombre, teléfonos y foto o emoji).</div><label class="chk-idc" style="margin:2px 0 8px;font-weight:700"><input type="checkbox" id="m-idc-otros" onchange="toggleIgual()"> Quiero que la identificación del collar lleve otros datos</label>`:''}
       <div id="m-idc-datos" style="display:${conArnes?'none':'block'}"><div class="bord-hint">Nombre + hasta 2 teléfonos. Ej: <strong>LUNA 1123456789 / 1187654321</strong></div>${foto}<input type="text" id="m-bordc" placeholder="ej: LUNA 1123456789" oninput="this.value=this.value.toUpperCase()"></div>
@@ -1257,10 +1335,11 @@ function precioModal(){
   const c=curProd;if(!c)return;
   const largo=document.getElementById('m-largo')?.value||'1.20mt';
   const p=getP(c,largo);const on=document.getElementById('m-idc')?.checked;
-  const t=p.transf+(on?exIdC().transf:0);
+  const ck=(c.id==='collar'&&on)?collarIdKey():'';
+  const t=ck?precios[ck].transf:p.transf+(on?exIdC().transf:0);
   const pe=document.getElementById('m-price');if(pe)pe.textContent=fmt(t);
   const pm=document.querySelector('.modal-price-mp');
-  if(pm){const mp=(p.mp||0)+(on?(exIdC().mp||0):0);pm.textContent='3x '+fmt(Math.round(mp/3))+' con MercadoPago';}
+  if(pm){const mp=ck?(precios[ck].mp||0):(p.mp||0)+(on?(exIdC().mp||0):0);pm.textContent='3x '+fmt(Math.round(mp/3))+' con MercadoPago';}
 }
 
 function renderPerros(c){
@@ -1499,6 +1578,7 @@ function modeloFalta(inputId,gridId){
 }
 function agregarCarrito(){
   const c=curProd;
+  if(c.custom)return agregarCustom(c);
   if(c.isX2){for(const n of [1,2]){if(modeloFalta('x2-mod'+n,'x2-mg'+n))return;}}
   else if(!['collar','correa','cinturon'].includes(c.id)){if(modeloFalta('m-mod','m-mod-grid'))return;}
   const largo=document.getElementById('m-largo')?.value||'1.20mt';
@@ -1528,9 +1608,10 @@ function agregarCarrito(){
     const bc=idc?(igual?(document.getElementById('m-bord')?.value||''):(document.getElementById('m-bordc')?.value||'')).trim():'';
     if(idc&&!bc){const ii=document.getElementById(igual?'m-bord':'m-bordc');if(ii){ii.classList.add('err');ii.style.borderColor='#dc2626';ii.style.background='#fef2f2';ii.scrollIntoView({block:'center'});ii.focus();ii.addEventListener('input',()=>{ii.classList.remove('err');ii.style.borderColor='';ii.style.background='';},{once:true});}toast(igual?'⚠️ Completá primero la identificación del arnés para copiarla al collar':'⚠️ Hay campos sin completar: escribí el nombre para la identificación',4000);return;}
     if(c.id==='collar')bord=bc;
-    const exK=idc?'Identificación collar':'';
+    const colK=(idc&&c.id==='collar')?collarIdKey():'';
+    const exK=(idc&&!colK)?'Identificación collar':'';
     const tl=document.getElementById('m-talle')?.value||'',cc=(c.id==='cinturon'||swap==='cinturon')?'Negro · cinturón 0.80 m':(document.getElementById('m-ccolor')?.value||'');
-    carrito.push({id:Date.now()+'',prodId:c.id,nombre:c.short||c.name,emoji:c.emoji,modelo:mod,bordado:bord,bordadoCollar:(c.id==='combo2'||(c.id==='combo1'&&swap==='collar'))?bc:'',extra:exK,pecho,cuello,conCollar:cuelloOn,foto:(c.id==='collar'?FOTOS_SUBIDAS['c']:FOTOS_SUBIDAS['m'])||'',fotoCollar:(c.id==='collar'||!idc)?'':(igual?(FOTOS_SUBIDAS['m']||''):(FOTOS_SUBIDAS['c']||'')),collarIgual:igual,largo,swap,swapLabel:swap?swL[swap]:'',precio:p.transf+(exK?exIdC().transf:0),tipo:mapTipo(c.id),talle:tl,colorCorrea:cc,conArnes:!!document.getElementById('m-talle'),pk:claveP(c,largo),pdiv:1});
+    carrito.push({id:Date.now()+'',prodId:c.id,nombre:c.short||c.name,emoji:c.emoji,modelo:mod,bordado:bord,bordadoCollar:(c.id==='combo2'||(c.id==='combo1'&&swap==='collar'))?bc:'',extra:exK,pecho,cuello,conCollar:cuelloOn,foto:(c.id==='collar'?FOTOS_SUBIDAS['c']:FOTOS_SUBIDAS['m'])||'',fotoCollar:(c.id==='collar'||!idc)?'':(igual?(FOTOS_SUBIDAS['m']||''):(FOTOS_SUBIDAS['c']||'')),collarIgual:igual,largo,swap,swapLabel:swap?swL[swap]:'',precio:colK?precios[colK].transf:p.transf+(exK?exIdC().transf:0),tipo:mapTipo(c.id),talle:tl,colorCorrea:cc,conArnes:!!document.getElementById('m-talle'),pk:colK||claveP(c,largo),pdiv:1});
   }
   FOTOS_SUBIDAS={};updateUI();cerrarModalBtn();abrirDrawer();
 }
@@ -2026,10 +2107,30 @@ function toast(msg,ms){const t=document.getElementById('toast');t.textContent=ms
   }catch(e){}
   window._cartReady=true;
 })();
-init();
+window._initP=init();
 try{updateUI();}catch(e){}
 initBanners();
 cargarStock();
+
+// ── Link directo a un producto: ?producto=correa  (opcional: &largo=2mt &color=negra) ──
+(function(){
+  let q,id0;
+  try{q=new URLSearchParams(location.search);id0=(q.get('producto')||q.get('p')||'').toLowerCase().replace(/[^a-z0-9]/g,'');}catch(e){return;}
+  if(!id0)return;
+  const go=()=>{
+    try{
+      let id=id0;
+      if(!COMBOS.find(c=>c.id===id)){const m=COMBOS.find(c=>(c.short||c.name||'').toLowerCase().replace(/[^a-z0-9]/g,'')===id);if(m)id=m.id;else return;}
+      abrirModal(id);
+      const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+      const setSel=(el,v)=>{if(!el||!v)return;const o=[...el.options].find(o=>norm(o.value)===norm(v)||norm(o.text).startsWith(norm(v)));if(o){el.value=o.value;el.dispatchEvent(new Event('change'));}};
+      const lg=(q.get('largo')||'').replace(',','.');if(lg)setSel(document.getElementById('m-largo'),/mt$/i.test(lg)?lg:lg+'mt');
+      setSel(document.getElementById('m-ccolor'),q.get('color'));
+      setSel(document.getElementById('m-var'),q.get('variante')||q.get('opcion'));
+    }catch(e){}
+  };
+  setTimeout(()=>{(window._initP||Promise.resolve()).catch(()=>{}).then(()=>setTimeout(go,150));},0);
+})();
 
 // ── Regreso desde Mercado Pago (?mp=ok | pendiente | error) ──
 (function(){
