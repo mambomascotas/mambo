@@ -1432,7 +1432,7 @@ function refrescarStock(){
     if(ts)[...ts.options].forEach(o=>{if(!o.value)return;o.textContent=o.value+(m&&stockQty(m,o.value)>0?'  ✓ en stock':'');});
     const info=document.getElementById(grid+'-info');
     if(info){
-      if(!m){info.className='stk-info';info.innerHTML='<span class="stk-sq"></span> <b class="g">Borde verde = en stock.</b> El resto de los modelos disponibles tiene aprox. <b>7 días hábiles</b> de producción.';}
+      if(!m){info.className='stk-info';info.innerHTML=soloStockOn()&&MODELOS.some(x=>stockQty(x)>0)?'<span class="stk-sq"></span> <b class="g">Todos estos modelos están en stock.</b> Elegí el talle para confirmar disponibilidad.':'<span class="stk-sq"></span> <b class="g">Borde verde = en stock.</b> El resto de los modelos disponibles tiene aprox. <b>7 días hábiles</b> de producción.';}
       else{
         const q=stockQty(m,talle),tl=stockTalles(m);
         if(q>0){info.className='stk-info ok';info.innerHTML='<b>'+m+(talle?' talle '+talle:'')+': ¡en stock!</b>'+(tl.length>1?' En stock en talles '+listaTalles(tl)+'.':'');}
@@ -1443,11 +1443,18 @@ function refrescarStock(){
     }
   });
 }
+const soloStockOn=()=>!!(precios._cfg&&precios._cfg.soloStock);
+// Si la gestión tiene activado "solo los que están en stock", el shop muestra únicamente modelos con stock (de la tabla stock de Gestión)
+function modelosVisibles(cur){
+  if(!soloStockOn())return MODELOS;
+  const hay=MODELOS.filter(m=>stockQty(m)>0);
+  return hay.length?MODELOS.filter(m=>stockQty(m)>0||m===cur):MODELOS;
+}
 function renderMG(filter,inp,grid){
   const cur=document.getElementById(inp)?.value||'';
   const el=document.getElementById(grid);if(!el)return;
   const cid=curProd?curProd.id:'';
-  el.innerHTML=MODELOS.map(m=>{
+  el.innerHTML=modelosVisibles(cur).map(m=>{
     const u=PHOTO_THUMB[cid+'|'+m]||PHOTO_URL[cid+'|'+m];
     const col=MOD_COLOR[m]||'';
     const inner=u?`<img src="${BASE_URL}${u}" alt="${m}" decoding="async">`:`<i class="mt-ph"${col?` style="--c:${col}"`:''}></i>`;
@@ -2110,7 +2117,7 @@ function toast(msg,ms){const t=document.getElementById('toast');t.textContent=ms
 window._initP=init();
 try{updateUI();}catch(e){}
 initBanners();
-cargarStock();
+window._stockP=cargarStock();
 
 // ── Link directo a un producto: ?producto=correa  (opcional: &largo=2mt &color=negra) ──
 (function(){
@@ -2129,7 +2136,7 @@ cargarStock();
       setSel(document.getElementById('m-var'),q.get('variante')||q.get('opcion'));
     }catch(e){}
   };
-  setTimeout(()=>{(window._initP||Promise.resolve()).catch(()=>{}).then(()=>setTimeout(go,150));},0);
+  setTimeout(()=>{Promise.all([window._initP,window._stockP]).catch(()=>{}).then(()=>setTimeout(go,150));},0);
 })();
 
 // ── Regreso desde Mercado Pago (?mp=ok | pendiente | error) ──

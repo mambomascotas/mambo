@@ -538,6 +538,10 @@ hr{border:none;border-top:1px solid var(--gray2);margin:12px 0}
   <!-- ═══ STOCK ═══ -->
   <section class="sec" id="s-stock">
     <div class="sh"><h2>Stock</h2></div>
+    <div id="stock-shop-mode"></div>
+    <details class="card" style="padding:12px;margin-bottom:12px"><summary style="cursor:pointer;font-weight:800;font-size:13px">🧾 Historial de movimientos de stock</summary>
+      <input type="text" id="stock-log-q" placeholder="Filtrar por modelo, talle o motivo…" oninput="rStockLog()" style="width:100%;margin:10px 0;padding:8px 10px;border:1.5px solid var(--gray2);border-radius:9px;font-family:inherit;font-size:13px">
+      <div id="stock-log-body"></div></details>
     <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
       <div class="sw" style="flex:1;min-width:160px"><span class="si">🔍</span><input type="text" id="stock-search" placeholder="Buscar modelo…" oninput="rStock()"></div>
       <button id="btn-stock-min" onclick="toggleStockMinEdit()" style="background:var(--gray);border:1.5px solid var(--gray2);border-radius:9px;padding:6px 12px;font-family:'Nunito',sans-serif;font-size:12px;font-weight:800;cursor:pointer">⚙ Editar mínimos</button>
@@ -1331,12 +1335,13 @@ async function procesarShopNuevos(){
         const rs=await fetch(`${SUPA_URL}/rest/v1/stock?select=data&id=eq.mambo_stock`,{headers:supaHeaders});
         if(!rs.ok)continue;
         const sd=((await rs.json())||[])[0]?.data||stockData;
+        stockSnap=cpy(sd);
         let sacó=false;
         p.items.forEach(i=>{
           if(!elegible(i,p))return;
           const n=i.cant||1;
           if(((sd[i.modelo]||{})[i.talle]||0)>=n){
-            sd[i.modelo][i.talle]-=n;i.desdeStock=true;i.estadoItem='shop';sacó=true;usados.push(i.modelo+' '+i.talle);
+            stkMot('Venta del shop: '+(p.cliente||'cliente'));sd[i.modelo][i.talle]-=n;i.desdeStock=true;i.estadoItem='shop';sacó=true;usados.push(i.modelo+' '+i.talle);
           }
         });
         if(sacó){stockData=sd;await saveStock();}
@@ -1423,12 +1428,68 @@ async function savePrecios(){
   toast('💰 Precios y productos guardados');
 }
 
-async function saveStock(){
-  await fetch(`${SUPA_URL}/rest/v1/stock`,{
-    method:'POST',
-    headers:{...supaHeaders,'Prefer':'resolution=merge-duplicates'},
-    body:JSON.stringify({id:'mambo_stock', data:stockData})
-  });
+// ══════════ STOCK: guardado seguro + HISTORIAL DE MOVIMIENTOS ══════════
+// Cada cambio se guarda como diferencia (+/−) aplicada sobre el stock que hay en la base en ese momento, así dos sesiones
+// abiertas a la vez (Mariano / Carolina) ya no se pisan: antes la que guardaba último sobrescribía todo con su copia vieja.
+let stockSnap=null,stockLog={lista:[]},_stkQ=Promise.resolve(),_stkPend=0;
+const cpy=o=>JSON.parse(JSON.stringify(o||{}));
+function stkMot(t){window._stkMot=t;}
+function stockDiffs(){
+  const out=[];if(!stockSnap)return out;
+  const ms=new Set([...Object.keys(stockData),...Object.keys(stockSnap)]);
+  ms.forEach(m=>{const a=stockData[m]||{},b=stockSnap[m]||{};
+    new Set([...Object.keys(a),...Object.keys(b)]).forEach(t=>{const d=(+a[t]||0)-(+b[t]||0);if(d)out.push({m,t,d});});});
+  return out;
+}
+function saveStock(){
+  const mot=window._stkMot||'Cambio de stock (sin detalle)';window._stkMot='';
+  const diffs=stockDiffs();
+  const hadSnap=!!stockSnap;
+  stockSnap=cpy(stockData);
+  _stkPend++;
+  _stkQ=_stkQ.then(()=>stockPersist(diffs,mot,hadSnap)).catch(()=>{}).then(()=>{_stkPend--;});
+  return _stkQ;
+}
+async function stockPersist(diffs,mot,hadSnap){
+  let base=null;
+  try{
+    const r=await fetch(`${SUPA_URL}/rest/v1/stock?select=data&id=eq.mambo_stock`,{headers:supaHeaders});
+    const j=await r.json();if(r.ok&&Array.isArray(j)&&j[0]&&j[0].data)base=cpy(j[0].data);
+  }catch(e){}
+  const merged=!!(base&&hadSnap);
+  if(merged){diffs.forEach(({m,t,d})=>{if(!base[m])base[m]={};base[m][t]=(+base[m][t]||0)+d;});}
+  else base=cpy(stockData);
+  const r2=await fetch(`${SUPA_URL}/rest/v1/stock`,{method:'POST',headers:{...supaHeaders,'Prefer':'resolution=merge-duplicates'},body:JSON.stringify({id:'mambo_stock',data:base})});
+  if(!r2.ok){toast('⚠️ No se pudo guardar el stock. Probá de nuevo.');return;}
+  if(_stkPend<=1){stockData=base;stockSnap=cpy(base);try{rStock();}catch(e){}}
+  if(diffs.length)await stockLogAdd(diffs.map(({m,t,d})=>({id:Date.now()+'-'+Math.random().toString(36).slice(2,6),ts:Date.now(),modelo:m,talle:t,delta:d,queda:(+(base[m]||{})[t]||0),motivo:mot})));
+}
+async function stockLogAdd(es){
+  try{
+    let cur=[];
+    try{const r=await fetch(`${SUPA_URL}/rest/v1/faltantes?select=data&id=eq.mambo_stock_log`,{headers:supaHeaders});const j=await r.json();if(Array.isArray(j)&&j[0]&&j[0].data&&Array.isArray(j[0].data.lista))cur=j[0].data.lista;}catch(e){}
+    const ids=new Set(cur.map(x=>x.id));es.forEach(e=>{if(!ids.has(e.id))cur.push(e);});
+    cur.sort((a,b)=>a.ts-b.ts);if(cur.length>800)cur=cur.slice(-800);
+    stockLog={lista:cur};
+    await fetch(`${SUPA_URL}/rest/v1/faltantes`,{method:'POST',headers:{...supaHeaders,'Prefer':'resolution=merge-duplicates'},body:JSON.stringify({id:'mambo_stock_log',data:stockLog})});
+    rStockLog();
+  }catch(e){}
+}
+async function loadStockLog(){
+  try{
+    const r=await fetch(`${SUPA_URL}/rest/v1/faltantes?select=data&id=eq.mambo_stock_log`,{headers:supaHeaders});
+    const j=await r.json();if(Array.isArray(j)&&j[0]&&j[0].data&&Array.isArray(j[0].data.lista))stockLog=j[0].data;
+  }catch(e){}
+  rStockLog();
+}
+function rStockLog(){
+  const el=document.getElementById('stock-log-body');if(!el)return;
+  const q=(document.getElementById('stock-log-q')?.value||'').toLowerCase().trim();
+  const l=(stockLog.lista||[]).filter(x=>!q||(x.modelo+' '+x.talle+' '+x.motivo).toLowerCase().includes(q)).sort((a,b)=>b.ts-a.ts).slice(0,150);
+  el.innerHTML=l.length?`<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="text-align:left;color:var(--gray3);font-size:10.5px;text-transform:uppercase"><th style="padding:5px 6px">Fecha</th><th>Modelo</th><th>Talle</th><th style="text-align:center">Cambio</th><th style="text-align:center">Quedó</th><th>Motivo</th></tr></thead><tbody>`+
+    l.map(x=>{const d=new Date(x.ts);const f=d.toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
+      return `<tr style="border-top:1px solid var(--gray2)"><td style="padding:6px;white-space:nowrap;color:var(--gray3)">${f}</td><td style="font-weight:800">${escT(x.modelo)}</td><td>${escT(x.talle)}</td><td style="text-align:center;font-weight:800;color:${x.delta>0?'var(--green)':'var(--red)'}">${x.delta>0?'+':''}${x.delta}</td><td style="text-align:center">${x.queda}</td><td>${escT(x.motivo)}</td></tr>`;}).join('')+`</tbody></table></div>`
+    :'<div style="color:var(--gray3);font-size:13px;padding:8px 0">Todavía no hay movimientos registrados. Desde ahora queda anotado cada cambio de stock.</div>';
 }
 
 // ══════════ TARJETAS DEL SHOP (sus links) + PRODUCTOS EXTRA EN EL LISTADO DE PRECIOS ══════════
@@ -1652,7 +1713,7 @@ function procesarStockIngresos(){
       if(!i.paraStock||i.stockIngresado)return;
       if(i.estadoItem==='listo'||i.estadoItem==='enviado'){
         if(!stockData[i.modelo])stockData[i.modelo]={};
-        stockData[i.modelo][i.talle]=(stockData[i.modelo][i.talle]||0)+(i.cant||1);
+        stkMot('Reposición terminada: ingresó al stock');stockData[i.modelo][i.talle]=(stockData[i.modelo][i.talle]||0)+(i.cant||1);
         i.stockIngresado=true;i.estadoItem='enviado';tocado=true;cambio=true;
       }
     });
@@ -1730,7 +1791,25 @@ function rRepos(){
     :`<div style="color:var(--green);font-weight:800;font-size:13px">✅ El stock está en el mínimo${enCola?' (con lo que está en producción)':''}, no hay nada por reponer</div>`}`;
 }
 
+function rShopMode(){
+  const el=document.getElementById('stock-shop-mode');if(!el)return;
+  const on=!!(preciosData._cfg&&preciosData._cfg.soloStock);
+  const b=(v,t)=>`<button onclick="setSoloStock(${v})" style="flex:1;min-width:150px;padding:9px 10px;border-radius:9px;border:2px solid ${on===v?'var(--pink-dark)':'var(--gray2)'};background:${on===v?'var(--pink-dark)':'#fff'};color:${on===v?'#fff':'#111'};font-family:'Nunito',sans-serif;font-size:12.5px;font-weight:800;cursor:pointer">${t}</button>`;
+  el.innerHTML=`<div class="card" style="padding:12px;margin-bottom:12px"><div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--gray3);margin-bottom:8px">🛒 Qué modelos muestra el shop</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${b(false,'Todos los modelos')}${b(true,'Solo los que están en stock')}</div>
+    <div style="font-size:11px;color:var(--gray3);font-weight:600;margin-top:7px">${on?'El shop muestra únicamente los modelos con stock (en cualquier talle), según lo que cargaste acá. Si no hay ninguno con stock, muestra todos.':'El shop muestra todos los modelos; los que tienen stock llevan el borde verde.'}</div></div>`;
+}
+async function setSoloStock(v){
+  preciosData._cfg=Object.assign({},preciosData._cfg||{},{soloStock:!!v});
+  rShopMode();
+  try{
+    const r=await fetch(`${SUPA_URL}/rest/v1/precios`,{method:'POST',headers:{...supaHeaders,'Prefer':'resolution=merge-duplicates'},body:JSON.stringify({id:'mambo_precios',data:preciosData})});
+    if(!r.ok)throw new Error(r.status);
+    toast(v?'🛒 El shop muestra solo los modelos en stock':'🛒 El shop muestra todos los modelos');
+  }catch(e){toast('⚠️ No se pudo guardar el cambio. Probá de nuevo.');}
+}
 function rStock(){
+  try{rShopMode();}catch(e){}try{rStockLog();}catch(e){}
   try{rRepos();}catch(e){}
   // Calculate sticky offset dynamically
   const hdr = document.querySelector('.hdr');
@@ -1784,7 +1863,7 @@ function rStock(){
 function adjStock(modelo, talle, delta){
   if(!stockData[modelo]) stockData[modelo]={};
   const cur=stockData[modelo][talle]||0;
-  stockData[modelo][talle]=cur+delta;   // puede quedar negativo: es lo que falta fabricar
+  stkMot('Ajuste manual con los botones + / −');stockData[modelo][talle]=cur+delta;   // puede quedar negativo: es lo que falta fabricar
   saveStock();
   rStock();
 }
@@ -2296,7 +2375,7 @@ function eliminarPedidoTabla(id, num){
     p.items.forEach(i=>{
       if(i.desdeStock&&i.modelo&&i.talle){
         if(!stockData[i.modelo])stockData[i.modelo]={};
-        stockData[i.modelo][i.talle]=(stockData[i.modelo][i.talle]||0)+1;
+        stkMot('Pedido #'+num+' eliminado: stock devuelto');stockData[i.modelo][i.talle]=(stockData[i.modelo][i.talle]||0)+1;
         saveStock();
       }
     });
@@ -2411,7 +2490,7 @@ async function addRetiro(){
   const item={id:Date.now()+'',socio,monto,fecha:document.getElementById('ret-fecha').value||hoyLocal(),nota:document.getElementById('ret-nota').value.trim().slice(0,120)};
   retirosData.lista.push(item);
   if(!(await saveRetiros())){retirosData.lista=retirosData.lista.filter(x=>x.id!==item.id);return;}
-  document.getElementById('ret-monto').value='';document.getElementById('ret-nota').value='';
+  document.getElementById('ret-monto').value='';document.getElementById('ret-nota').value='';document.getElementById('ret-fecha').value=hoyLocal();
   toast('💸 Ganancia saldada a '+SOCIOS[socio]+': '+fmt(monto));
   rVentas();
 }
@@ -2426,6 +2505,7 @@ function rRetiros(mes,balance){
   const lista=(retirosData.lista||[]).filter(r=>!mes||(r.fecha||'').startsWith(mes)).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')||b.id.localeCompare(a.id));
   const tot={mariano:0,carolina:0};lista.forEach(r=>{if(tot[r.socio]!=null)tot[r.socio]+=r.monto||0;});
   const totalSaldado=tot.mariano+tot.carolina;
+  const rf=document.getElementById('ret-fecha');if(rf&&!rf.value)rf.value=hoyLocal();
   const s=document.getElementById('bal-saldado');
   if(s)s.innerHTML=`<div style="display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12.5px;font-weight:700;background:#fff;border:1.5px solid var(--gray2);border-radius:10px;padding:9px 12px;margin-bottom:12px">
     <span>💸 Ganancias saldadas: <b>${fmt(totalSaldado)}</b></span>
@@ -2440,7 +2520,7 @@ function rRetiros(mes,balance){
 }
 function rVentas(){
   const CAT_LABELS={marroquineria:'Marroquinería',correo:'Correo / Rótulos',insumos:'Insumos',publicidad:'Publicidad',servicios:'Servicios',otro:'Otro'};
-  const mesFiltro=document.getElementById('ing-mes')?.value||'';
+  let mesFiltro=document.getElementById('ing-mes')?.value||'';
 
   // Populate mes selector
   const mesSelect=document.getElementById('ing-mes');
@@ -2449,14 +2529,17 @@ function rVentas(){
     pedReales().forEach(p=>{if(p.fecha)meses.add(p.fecha.slice(0,7));});
     egresos.forEach(e=>{if(e.fecha)meses.add(e.fecha.slice(0,7));});
     (retirosData.lista||[]).forEach(e=>{if(e.fecha)meses.add(e.fecha.slice(0,7));});
+    meses.add(hoyLocal().slice(0,7));   // el mes actual siempre está en la lista
     const sorted=[...meses].sort((a,b)=>b.localeCompare(a));
     const curVal=mesSelect.value;
     mesSelect.innerHTML='<option value="">Todo el período</option>'+sorted.map(m=>{
-      const d=new Date(m+'-01');
+      const d=new Date(+m.slice(0,4),+m.slice(5,7)-1,1);   // sin desfase de zona horaria
       const lbl=cap(d.toLocaleDateString('es-AR',{month:'long',year:'numeric'}));
       return `<option value="${m}"${m===curVal?' selected':''}>${lbl}</option>`;
     }).join('');
     if(curVal)mesSelect.value=curVal;
+    // la primera vez que se abre, mostrar el período actual por defecto
+    if(!window._ingMesInit){window._ingMesInit=true;mesSelect.value=hoyLocal().slice(0,7);mesFiltro=mesSelect.value;}
   }
 
   // Filter by mes
@@ -4218,7 +4301,7 @@ function addItem(){
       // cambió modelo/talle/tipo de una pieza tomada de stock: devolver la pieza original
       if(orig.modelo&&orig.talle){
         if(!stockData[orig.modelo])stockData[orig.modelo]={};
-        stockData[orig.modelo][orig.talle]=(stockData[orig.modelo][orig.talle]||0)+1;
+        stkMot('Pedido editado: se cambió la pieza, se devolvió la original');stockData[orig.modelo][orig.talle]=(stockData[orig.modelo][orig.talle]||0)+1;
         saveStock();
         toast('📦 Pieza devuelta al stock: '+orig.modelo+' '+orig.talle);
       }
@@ -4270,7 +4353,7 @@ function confirmarDesdeStock(usarStock){
   delete window._pendingStockItem;delete window._pendingStockCb;
   if(usarStock){
     if(!stockData[item.modelo]) stockData[item.modelo]={};
-    stockData[item.modelo][item.talle]=(stockData[item.modelo][item.talle]||0)-1;
+    stkMot('Pedido nuevo: se usó una pieza de stock');stockData[item.modelo][item.talle]=(stockData[item.modelo][item.talle]||0)-1;
     saveStock();
     item.desdeStock=true;
     item.estadoItem='listo';
@@ -4474,7 +4557,7 @@ function proxNum(){
 }
 // al editar un pedido: si un ítem que salió de stock cambia de modelo/talle/cantidad, devuelve el stock viejo y toma el nuevo (si hay); si no hay, pasa a producción y consume insumos
 function reconciliarStockEdicion(viejos,nuevos){
-  let tocoStock=false;const msgs=[];
+  let tocoStock=false;const msgs=[];stkMot('Edición de un pedido (cambió modelo, talle o cantidad)');
   nuevos.forEach(n=>{
     const o=(viejos||[]).find(x=>x.id===n.id);
     if(!o||!o.desdeStock)return;
@@ -4536,7 +4619,7 @@ function confirmDelete(id){
     p.items.forEach(i=>{
       if(i.desdeStock&&i.modelo&&i.talle){
         if(!stockData[i.modelo])stockData[i.modelo]={};
-        stockData[i.modelo][i.talle]=(stockData[i.modelo][i.talle]||0)+1;
+        stkMot('Pedido eliminado: stock devuelto');stockData[i.modelo][i.talle]=(stockData[i.modelo][i.talle]||0)+1;
         saveStock();
         toast('📦 Stock restaurado: '+i.modelo+' '+i.talle);
       }
@@ -4831,6 +4914,7 @@ async function loadData(){
       if(falt) setTimeout(()=>{try{savePrecios();}catch(e){}},1500); // publica los precios nuevos (ej. correas por largo) para el shop
     }
     if(Array.isArray(stoRaw) && stoRaw.length) stockData   = stoRaw[0].data;
+    stockSnap=cpy(stockData);
     snapPrime();
   } catch(err){
     console.error('Error loading:', err);
@@ -4840,7 +4924,7 @@ async function loadData(){
   loadFaltantes();
   loadInsumos();
   loadStockMin();
-  loadCodigos();loadRetiros();
+  loadCodigos();loadRetiros();loadStockLog();
   initVista(); // Re-apply vista after data loads so tabla renders with actual data
 }
 // ══════════ UNDO / REDO ══════════
