@@ -38,11 +38,7 @@ body{font-family:'Nunito',sans-serif;background:#fdf2f8;color:var(--text);font-s
 /* MAIN */
 .main{padding:14px;max-width:680px;margin:0 auto;padding-bottom:90px}
 .main.tabla-mode{max-width:100%;padding:14px}
-#p-tabla{
-  width:100%;
-  overflow-x:auto;
-  -webkit-overflow-scrolling:touch;
-}
+#p-tabla{width:100%}
 .sec{display:none}.sec.on{display:block}
 
 /* STATS */
@@ -526,6 +522,12 @@ hr{border:none;border-top:1px solid var(--gray2);margin:12px 0}
     <div class="card">
       <div class="card-ttl">🏭 En marroquinería</div>
       <div id="pr-ma"></div>
+    </div>
+
+    <!-- LISTOS PARA REPONER A STOCK -->
+    <div class="card" id="pr-rp-card">
+      <div class="card-ttl">📦 Listos para reponer a stock</div>
+      <div id="pr-rp"></div>
     </div>
 
     <!-- LISTOS -->
@@ -1314,6 +1316,22 @@ const pedReales=()=>pedidos.filter(p=>!esRepo(p));
 // Pedidos nuevos de la tienda: (1) número correlativo en vez de 🛍, (2) los arneses que hay en stock se reservan (descuentan) al momento de la compra;
 // los que no hay quedan para fabricar y descuentan insumos. Se re-lee el pedido y el stock de la base para no pisar a otra sesión.
 let _procShop=false,_procShopT=0;
+const DOG_DESDE=new Date('2026-12-11T10:00:00-03:00').getTime();   // solo pedidos del shop desde esta fecha
+function conPerrito(t){   // el 🐶 va después del nombre y antes del teléfono: "MANTECOL 🐶 11 5876 2674"
+  t=String(t||'').trim();const m=t.search(/\d/);
+  if(m<0)return(t+' 🐶').trim();
+  return (t.slice(0,m).trim()+' 🐶 '+t.slice(m)).trim();
+}
+function marcarPerritos(p){
+  if(p.dogMark||pedCreado(p)<DOG_DESDE)return false;
+  let ch=false;
+  p.items.forEach(i=>{
+    if(fotoPerroUrl(i)&&!String(i.bordado||'').includes('🐶')){i.bordado=conPerrito(i.bordado);ch=true;}
+    const fc=fotoCollarUrl(i)||(i.collarIgual?fotoPerroUrl(i):'');
+    if(fc&&String(i.bordadoCollar||'').trim()&&!String(i.bordadoCollar).includes('🐶')){i.bordadoCollar=conPerrito(i.bordadoCollar);ch=true;}
+  });
+  p.dogMark=true;return true;
+}
 async function procesarShopNuevos(){
   if(_procShop||Date.now()-_procShopT<60000)return;
   const elegible=(i,p)=>tieneArnes(i.tipo)&&!i.desdeStock&&i.modelo&&i.talle&&(!i.estadoItem||i.estadoItem==='shop'||(i.estadoItem==='nuevo'&&!p.shopProc));
@@ -1331,6 +1349,7 @@ async function procesarShopNuevos(){
       const f=((await r.json())||[])[0];
       if(f&&f.data){const stale=(f.data.num<1e12&&p.num>1e12)||(f.data.shopProc&&!p.shopProc)||f.data.estado!=='shop';Object.assign(p,limpiar(f.data));if(stale)continue;}   // otra sesión ya lo procesó
       let cambio=false;
+      if(marcarPerritos(p))cambio=true;
       if(p.estado==='shop'){
         const rs=await fetch(`${SUPA_URL}/rest/v1/stock?select=data&id=eq.mambo_stock`,{headers:supaHeaders});
         if(!rs.ok)continue;
@@ -1670,7 +1689,7 @@ function setStockTalle(t, el){
 // (Rambo M: la imagen decía 4 pero los totales dan 3; se cargó 3. Rambo azul y Rock: 1 XS, fuera del total de 37)
 let stockMin={'Rambo Azul':{XS:1},'Rock!':{XS:1},'Rambo Negro':{XS:1,S:3,M:2,L:3},'Rambo':{S:3,M:3,L:1},
   'Rosa Brillito':{XS:2,S:5,M:1},'Sunset':{XS:3,S:4,M:1,L:2},'Fucsia':{XS:1,S:2}};
-let stockMinEdit=false,stockMinDraft=null,reposSel={};
+let stockMinEdit=false,stockMinDraft=null,reposSel={},reposOff={};
 async function saveStockMin(){
   try{await fetch(`${SUPA_URL}/rest/v1/faltantes`,{method:'POST',headers:{...supaHeaders,'Prefer':'resolution=merge-duplicates'},body:JSON.stringify({id:'mambo_stock_min',data:stockMin})});}catch(e){}
 }
@@ -1711,7 +1730,7 @@ function procesarStockIngresos(){
     let tocado=false;
     p.items.forEach(i=>{
       if(!i.paraStock||i.stockIngresado)return;
-      if(i.estadoItem==='listo'||i.estadoItem==='enviado'){
+      if(i.estadoItem==='enviado'){
         if(!stockData[i.modelo])stockData[i.modelo]={};
         stkMot('Reposición terminada: ingresó al stock');stockData[i.modelo][i.talle]=(stockData[i.modelo][i.talle]||0)+(i.cant||1);
         i.stockIngresado=true;i.estadoItem='enviado';tocado=true;cambio=true;
@@ -1724,11 +1743,11 @@ function procesarStockIngresos(){
   });
   if(cambio){saveStock();toast('📦 Reposición ingresada al stock');}
 }
-function reposToggle(k,falta){if(reposSel[k])delete reposSel[k];else reposSel[k]=falta;rRepos();}
-function reposQty(k,v){v=parseInt(v);if(isNaN(v)||v<1){delete reposSel[k];}else reposSel[k]=v;rRepos();}
+function reposToggle(k,falta){if(reposSel[k]){delete reposSel[k];reposOff[k]=1;}else{reposSel[k]=falta;delete reposOff[k];}rRepos();}
+function reposQty(k,v){v=parseInt(v);if(isNaN(v)||v<1){delete reposSel[k];reposOff[k]=1;}else reposSel[k]=v;rRepos();}
 function reposTodos(){
   const lst=reposSugerida();
-  if(lst.every(x=>reposSel[x.m+'|'+x.t]))reposSel={};else lst.forEach(x=>{reposSel[x.m+'|'+x.t]=x.falta;});
+  if(lst.every(x=>reposSel[x.m+'|'+x.t])){reposSel={};lst.forEach(x=>{reposOff[x.m+'|'+x.t]=1;});}else{lst.forEach(x=>{reposSel[x.m+'|'+x.t]=x.falta;delete reposOff[x.m+'|'+x.t];});}
   rRepos();
 }
 function enviarReposProduccion(){
@@ -1742,7 +1761,7 @@ function enviarReposProduccion(){
     notas:'Reposición interna de stock',medidas:'',estado:'nuevo',fecha:fecha+'T12:00:00.000Z',totalCobrado:0,netoMambo:0,facturaRealizada:false,nroFactura:''};
   pedidos.push(p);saveOnePedido(p);
   const n=items.reduce((a,i)=>a+i.cant,0);
-  reposSel={};renderAll();
+  reposSel={};reposOff={};renderAll();
   toast('🏭 '+n+(n===1?' arnés enviado':' arneses enviados')+' a producción');
 }
 function reposSugerida(){
@@ -1765,15 +1784,17 @@ function rRepos(){
   const tot=lst.reduce((a,x)=>a+x.falta,0);
   const totMin=MODELOS.reduce((a,m)=>a+TALLES_STOCK.reduce((b,t)=>b+((stockMin[m]&&stockMin[m][t])||0),0),0);
   const enCola=pedidos.reduce((a,p)=>a+(esRepo(p)?p.items.reduce((b,i)=>b+((i.paraStock&&!i.stockIngresado)?(i.cant||1):0),0):0),0);
-  const selN=Object.keys(reposSel).reduce((a,k)=>a+reposSel[k],0);
   const keys=new Set(lst.map(x=>x.m+'|'+x.t));
+  lst.forEach(x=>{const k=x.m+'|'+x.t;if(!reposSel[k]&&!reposOff[k])reposSel[k]=x.falta;});   // lo que falta aparece tildado solo
+  Object.keys(reposOff).forEach(k=>{if(!keys.has(k))delete reposOff[k];});
+  const selN=Object.keys(reposSel).reduce((a,k)=>a+reposSel[k],0);
   Object.keys(reposSel).forEach(k=>{if(!keys.has(k))delete reposSel[k];});
   const porModelo={};
   lst.forEach(x=>{(porModelo[x.m]=porModelo[x.m]||[]).push(x);});
   const ib='width:46px;padding:3px;border:1.5px solid var(--gray2);border-radius:6px;font-weight:800;text-align:center;font-size:12px';
   el.innerHTML=`
     <div class="card-ttl" style="margin-bottom:6px">🔁 Reposición sugerida</div>
-    <div style="font-size:11px;color:var(--gray3);font-weight:600;margin-bottom:8px">Stock mínimo objetivo: ${totMin} arneses. Tildá los que quieras fabricar y mandalos a <b>Producción</b>: van a la cola, descuentan insumos y suman a faltantes, y cuando los marcás <b>Listos</b> entran solos al stock.</div>
+    <div style="font-size:11px;color:var(--gray3);font-weight:600;margin-bottom:8px">Stock mínimo objetivo: ${totMin} arneses. Tildá los que quieras fabricar y mandalos a <b>Producción</b>: van a la cola, descuentan insumos y suman a faltantes, y cuando terminan los ingresás al stock con el botón <b>📦 Reponer a stock</b> en Producción.</div>
     ${enCola?`<div style="background:#eff6ff;color:#2563eb;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:800;margin-bottom:8px">🏭 ${enCola} ${enCola===1?'arnés':'arneses'} de reposición ya en producción</div>`:''}
     ${lst.length?`
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">
@@ -2893,16 +2914,17 @@ function rProd(){
   // Listos para enviar — pedido completo en listo
   // Listos — show pedidos where ALL arnes items are listo/stock
   // Listos / De stock: se arman por ítem (no por el estado del pedido), así no se pierden si el pedido tiene otras piezas pendientes
-  const stItems=[],liItems=[];
+  const stItems=[],liItems=[],rpItems=[];
   pedidos.forEach(p=>{
     if(p.estado==='enviado')return;
     p.items.forEach(i=>{
       if(!tieneArnes(i.tipo)||efEstado(p,i)!=='listo')return;
+      if(esRepo(p)&&i.paraStock){if(!i.stockIngresado)rpItems.push({p,i});return;}   // reposición terminada: va a "reponer a stock", no a "enviar"
       (i.desdeStock&&!i.stockOk?stItems:liItems).push({p,i});
     });
   });
   const numCell=(p,n,btns)=>`<td rowspan="${n}" style="border-right:1px solid var(--gray2);vertical-align:middle;text-align:center;padding:6px 8px;font-family:'Bebas Neue',sans-serif;font-size:15px;color:var(--pink-dark)">${esRepo(p)?'📦':'#'+numShow(p)}${btns}</td>`;
-  const filaIt=(i,extra)=>`<td style="padding:8px 10px"><span style="font-weight:800;color:var(--pink-dark)">${i.modelo||'Sin modelo'}</span></td>
+  const filaIt=(i,extra)=>`<td style="padding:8px 10px"><span style="font-weight:800;color:var(--pink-dark)">${i.modelo||'Sin modelo'}</span>${(i.cant||1)>1?` <b style="color:var(--gray3)">×${i.cant}</b>`:''}</td>
         <td style="text-align:center;padding:8px 6px"><span class="pt-talle">${i.talle&&i.talle!=='Sin talle'?i.talle:'—'}</span></td>
         <td style="text-align:center;padding:6px 4px">${extra||''}</td>`;
   const tabla=(arr,btnsPed,btnsIt)=>{
@@ -2914,6 +2936,8 @@ function rProd(){
   };
   const stEl=document.getElementById('pr-st');
   if(stEl)stEl.innerHTML=stItems.length?tabla(stItems,()=>'',(p,i)=>`<span style="background:#dcfce7;color:#15803d;font-size:9px;font-weight:800;padding:2px 7px;border-radius:10px;display:inline-block;margin-bottom:3px">📦 STOCK</span><br><button onclick="stockListoItem('${p.id}','${i.id}')" style="background:#dcfce7;color:#15803d;border:none;border-radius:7px;padding:4px 8px;font-size:10px;font-weight:800;cursor:pointer">✓ Listo para enviar</button>`):emptySmall('Sin arneses de stock para preparar');
+  const rpEl=document.getElementById('pr-rp');
+  if(rpEl)rpEl.innerHTML=rpItems.length?tabla(rpItems,()=>'',(p,i)=>`<button onclick="repoIngresar('${p.id}','${i.id}')" style="background:#dcfce7;color:#15803d;border:none;border-radius:7px;padding:4px 8px;font-size:10px;font-weight:800;cursor:pointer">📦 Reponer a stock${(i.cant||1)>1?' ×'+i.cant:''}</button> <button onclick="revertirItemListo('${p.id}','${i.id}')" title="Volver atrás" style="background:#f3f4f6;color:#6b7280;border:1.5px solid #d1d5db;border-radius:6px;padding:2px 6px;font-size:9px;cursor:pointer">↩</button>`):emptySmall('Ninguna reposición terminada para ingresar');
   const liEl=document.getElementById('pr-li');
   liEl.innerHTML=liItems.length?tabla(liItems,p=>`<br><button onclick="enviarPedido('${p.id}')" style="background:#dbeafe;color:#2563eb;border:none;border-radius:7px;padding:3px 6px;font-size:10px;font-weight:800;cursor:pointer;margin-top:4px">📬 Enviar</button>`,(p,i)=>`<button onclick="revertirItemListo('${p.id}','${i.id}')" title="Volver atrás" style="background:#f3f4f6;color:#6b7280;border:1.5px solid #d1d5db;border-radius:6px;padding:2px 6px;font-size:9px;cursor:pointer">↩</button>`):emptySmall('Sin arneses listos');
 }
@@ -2923,11 +2947,23 @@ function stockListoItem(pid,iid){
   const i=p.items.find(x=>x.id===iid);if(!i)return;
   pushHistory();i.stockOk=true;saveOnePedido(p);rProd();toast('✅ Listo para enviar');
 }
+function repoIngresar(pid,iid){
+  const p=pedidos.find(x=>x.id===pid);if(!p)return;
+  const i=p.items.find(x=>x.id===iid);if(!i||i.stockIngresado)return;
+  pushHistory();
+  if(!stockData[i.modelo])stockData[i.modelo]={};
+  stkMot('Reposición terminada: ingresó al stock');
+  stockData[i.modelo][i.talle]=(stockData[i.modelo][i.talle]||0)+(i.cant||1);
+  i.stockIngresado=true;i.estadoItem='enviado';
+  if(p.items.every(x=>x.estadoItem==='enviado'||x.stockIngresado))p.estado='enviado';
+  saveStock();saveOnePedido(p);rProd();try{rStock();}catch(e){}
+  toast('📦 '+i.modelo+' '+i.talle+(i.cant>1?' ×'+i.cant:'')+' repuesto al stock');
+}
 function revertirItemListo(pid,iid){
   const p=pedidos.find(x=>x.id===pid);if(!p)return;
   const i=p.items.find(x=>x.id===iid);if(!i)return;
   pushHistory();
-  if(i.desdeStock){i.stockOk=false;}      // vuelve a "De stock"
+  if(i.desdeStock&&!i.paraStock){i.stockOk=false;}      // vuelve a "De stock"
   else{i.estadoItem='marroquineria';if(p.estado==='listo')p.estado='marroquineria';}
   saveOnePedido(p);rProd();rDash();
 }
