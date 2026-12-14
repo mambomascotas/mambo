@@ -322,6 +322,7 @@ hr{border:none;border-top:1px solid var(--gray2);margin:12px 0}
   <div class="nt" data-s="stock" onclick="goTab(this)">📦 Stock</div>
   <div class="nt" data-s="precios" onclick="goTab(this)">💰 Precios y productos</div>
   <div class="nt" data-s="facturacion" onclick="goTab(this)">🧾 Facturación</div>
+  <div class="nt" data-s="estadisticas" onclick="goTab(this)">📈 Estadísticas</div>
 </nav>
 
 <main class="main">
@@ -645,6 +646,16 @@ hr{border:none;border-top:1px solid var(--gray2);margin:12px 0}
     <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--gray3);margin-bottom:10px">🔧 Otros</div>
     <div id="falt-grid-otros" style="margin-bottom:20px"></div>
 
+  </section>
+
+  <section class="sec" id="s-estadisticas">
+    <div class="sh"><h2>Estadísticas</h2></div>
+    <div class="fr" id="est-per">
+      <div class="chip on" onclick="setEstPer('todo',this)">Todo el historial</div>
+      <div class="chip" onclick="setEstPer('mes',this)">Este mes</div>
+      <div class="chip" onclick="setEstPer('3m',this)">Últimos 3 meses</div>
+    </div>
+    <div id="est-body"></div>
   </section>
 
   <section class="sec" id="s-facturacion">
@@ -1374,7 +1385,7 @@ async function procesarShopNuevos(){
   }catch(e){}
   _procShop=false;
 }
-function renderAll(){try{procesarStockIngresos();}catch(e){}try{procesarShopNuevos();}catch(e){}try{rAlertas();}catch(e){}rDash();rPedidos();rVentas();rProd();rFacturacion();rBordados();rStock();rPrecios();try{rInsumos();}catch(e){}try{rStockIns();}catch(e){}}
+function renderAll(){try{procesarStockIngresos();}catch(e){}try{procesarShopNuevos();}catch(e){}try{rAlertas();}catch(e){}rDash();rPedidos();rVentas();rProd();rFacturacion();rBordados();rStock();rPrecios();try{rInsumos();}catch(e){}try{rStockIns();}catch(e){}try{rEst();}catch(e){}}
 
 // Global helper
 const tieneArnes=t=>t&&(t.includes('Arnés')||t.includes('Combo 1')||t.includes('Combo 2'));
@@ -1829,6 +1840,44 @@ async function setSoloStock(v){
     toast(v?'🛒 El shop muestra solo los modelos en stock':'🛒 El shop muestra todos los modelos');
   }catch(e){toast('⚠️ No se pudo guardar el cambio. Probá de nuevo.');}
 }
+// ══════════ ESTADÍSTICAS ══════════
+let estPer='todo';
+function setEstPer(v,el){estPer=v;document.querySelectorAll('#est-per .chip').forEach(c=>c.classList.remove('on'));if(el)el.classList.add('on');rEst();}
+function rEst(){
+  const el=document.getElementById('est-body');if(!el)return;
+  const hoy=new Date();let desde='0000';
+  if(estPer==='mes')desde=hoy.toISOString().slice(0,7)+'-01';
+  if(estPer==='3m'){const d=new Date(hoy.getFullYear(),hoy.getMonth()-2,1);desde=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01';}
+  const M={};   // modelo -> talle -> {t,s}
+  let tot=0,tst=0,ped=0;
+  pedReales().forEach(p=>{
+    if(String(p.fecha||'').slice(0,10)<desde)return;
+    ped++;
+    p.items.forEach(i=>{
+      if(!tieneArnes(i.tipo)||!i.modelo)return;
+      const n=i.cant||1,t=i.talle||'—';
+      const c=((M[i.modelo]=M[i.modelo]||{})[t]=M[i.modelo][t]||{t:0,s:0});
+      c.t+=n;tot+=n;if(i.desdeStock){c.s+=n;tst+=n;}
+    });
+  });
+  const modelos=Object.keys(M).map(m=>({m,t:Object.values(M[m]).reduce((a,c)=>a+c.t,0),s:Object.values(M[m]).reduce((a,c)=>a+c.s,0)})).sort((a,b)=>b.t-a.t);
+  const talles=[...TALLES_STOCK,'—'].filter(t=>modelos.some(x=>M[x.m][t]));
+  const enStock=(m,t)=>(((stockData||{})[m]||{})[t])||0;
+  const max=modelos.length?modelos[0].t:1;
+  const th='padding:8px 6px;text-align:center;font-size:11px;font-weight:700';
+  const tabla=modelos.length?`<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px">
+    <thead><tr style="background:var(--black);color:#fff"><th style="${th};text-align:left;padding-left:12px">Modelo</th>${talles.map(t=>`<th style="${th}">${t}</th>`).join('')}<th style="${th}">Total</th></tr></thead>
+    <tbody>${modelos.map((x,k)=>`<tr style="background:${k%2?'#fff':'var(--gray)'}"><td style="padding:7px 12px;font-weight:800;color:var(--pink-dark);white-space:nowrap">${x.m}</td>${talles.map(t=>{const c=M[x.m][t];return `<td style="padding:7px 6px;text-align:center">${c?`<b>${c.t}</b>${c.s?`<div style="font-size:9px;color:#15803d;font-weight:700">${c.s} de stock</div>`:''}`:'<span style="color:#d1d5db">·</span>'}</td>`;}).join('')}<td style="padding:7px 6px;text-align:center;font-weight:800">${x.t}</td></tr>`).join('')}
+    <tr style="background:var(--black);color:#fff;font-weight:800"><td style="padding:8px 12px">Total</td>${talles.map(t=>`<td style="padding:8px 6px;text-align:center">${modelos.reduce((a,x)=>a+((M[x.m][t]||{}).t||0),0)}</td>`).join('')}<td style="padding:8px 6px;text-align:center">${tot}</td></tr></tbody></table></div>`:'<div style="padding:14px;color:var(--gray3);font-size:12px">Sin ventas de arneses en este período</div>';
+  const rank=modelos.map(x=>{const stk=Object.keys(stockData&&stockData[x.m]||{}).reduce((a,t)=>a+enStock(x.m,t),0);return `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:12px"><div style="width:120px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x.m}</div><div style="flex:1;background:var(--gray);border-radius:6px;height:16px;overflow:hidden"><div style="width:${Math.round(x.t/max*100)}%;height:100%;background:var(--pink-dark)"></div></div><div style="width:34px;text-align:right;font-weight:800">${x.t}</div><div style="width:92px;font-size:10px;color:var(--gray3)">${stk} en stock hoy</div></div>`;}).join('');
+  el.innerHTML=`<div class="sg">
+      <div class="sc"><div class="sc-lbl">Arneses vendidos</div><div class="sc-val">${tot}</div><div class="sc-sub">${ped} pedidos en el período</div></div>
+      <div class="sc"><div class="sc-lbl">Salieron de stock</div><div class="sc-val">${tst}</div><div class="sc-sub">${tot?Math.round(tst/tot*100):0}% · el resto: a pedido o sin marca</div></div>
+    </div>
+    <div class="card"><div class="card-ttl">🏆 Ranking de modelos</div>${rank||'<div style="color:var(--gray3);font-size:12px">—</div>'}</div>
+    <div class="card" style="padding:0;overflow:hidden"><div class="card-ttl" style="padding:12px 14px 6px">🎨 Modelo × talle</div>${tabla}</div>
+    <div style="font-size:11px;color:var(--gray3);margin:4px 2px 18px">“De stock” cuenta los ítems marcados como tomados del stock. Los pedidos anteriores a esa marca figuran dentro del total pero no como de stock. No incluye reposiciones propias.</div>`;
+}
 function rStock(){
   try{rShopMode();}catch(e){}try{rStockLog();}catch(e){}
   try{rRepos();}catch(e){}
@@ -1894,9 +1943,9 @@ function rDash(){
   const fechaEl=document.getElementById('dash-fecha');
   if(fechaEl)fechaEl.textContent=now.toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   const act=pedReales().filter(p=>p.estado!=='enviado');
-  const nue=pedidos.filter(p=>p.estado==='nuevo');
-  const ma=pedidos.filter(p=>p.estado==='marroquineria');
-  const li=pedidos.filter(p=>p.estado==='listo');
+  const nue=pedidos.filter(p=>!esRepo(p)&&estadoReal(p)==='nuevo');
+  const ma=pedidos.filter(p=>!esRepo(p)&&estadoReal(p)==='marroquineria');
+  const li=pedidos.filter(p=>!esRepo(p)&&estadoReal(p)==='listo');
 
   // Producción badge — count of pedidos en estado nuevo
   const prodBadge=document.getElementById('produccion-badge');
@@ -1924,6 +1973,14 @@ function rDash(){
 
 function irATab(k){const t=document.querySelector('.nt[data-s="'+k+'"]');if(t)goTab(t);}
 
+// estado real según los ítems con arnés (el estado guardado del pedido puede quedar desactualizado); accesorios solos no pasan por producción
+function estadoReal(p){
+  const ar=p.items.filter(i=>tieneArnes(i.tipo));
+  if(!ar.length)return null;
+  const orden=['shop','nuevo','marroquineria','listo','enviado'];
+  const idx=ar.map(i=>orden.indexOf(efEstado(p,i))).filter(x=>x>=0);
+  return idx.length?orden[Math.min(...idx)]:p.estado;
+}
 function rTareas(){
   const el=document.getElementById('d-tareas');if(!el)return;
   syncFaltAuto();
@@ -1935,8 +1992,8 @@ function rTareas(){
   const bord=[];
   act.forEach(p=>p.items.forEach(i=>{if(i.bordado&&i.bordado.trim()&&!i.bordadoOk)bord.push('#'+p.num+' '+i.bordado.trim());if((i.bordadoCollar||'').trim()&&!i.bordadoCollarOk)bord.push('#'+p.num+' collar '+i.bordadoCollar.trim());}));
   const accPend=act.filter(p=>p.items.some(i=>['pendiente','prep','prio','prep_prio','no'].includes(i.accesorios||'')&&i.estadoItem!=='enviado'));
-  const nuevos=act.filter(p=>p.estado==='nuevo');
-  const listos=act.filter(p=>p.estado==='listo');
+  const nuevos=act.filter(p=>estadoReal(p)==='nuevo');
+  const listos=act.filter(p=>estadoReal(p)==='listo');
   const comprar=Object.entries(faltantes||{}).filter(([,v])=>v>0);
   const todosItems=Object.values(FALT_ITEMS).flat();
   const nombresComprar=comprar.map(([id,v])=>{const it=todosItems.find(x=>x.id===id);return it?it.label:id;}).concat(insumosAlertas());
@@ -2288,7 +2345,7 @@ function rTabla(){
             // Estado per item
             html += `<td style="background:${rowBg};${first?borderTop:''}">
               <select onchange="quickEstadoItem('${p.id}','${item.id}',this.value)" style="background:${itemEstColor};font-size:11px;padding:3px 4px;border-radius:7px;border:none;width:100%">
-                ${['shop','nuevo','marroquineria','listo','enviado'].map(v=>`<option value="${v}"${itemEstado===v?' selected':''}>${v.charAt(0).toUpperCase()+v.slice(1)}</option>`).join('')}
+                ${(tieneArnes(item.tipo)?['shop','nuevo','marroquineria','listo','enviado']:['shop','nuevo','enviado']).map(v=>`<option value="${v}"${((tieneArnes(item.tipo)||['shop','nuevo','enviado'].includes(itemEstado))?itemEstado:'nuevo')===v?' selected':''}>${v.charAt(0).toUpperCase()+v.slice(1)}</option>`).join('')}
               </select>${(item.desdeStock&&itemEstado==='shop')?`<div style="font-size:10px;font-weight:800;color:var(--green);margin-top:2px;white-space:nowrap">📦 de stock</div>`:''}
             </td>`;
             // Acc per item
@@ -2969,13 +3026,16 @@ function revertirItemListo(pid,iid){
 }
 
 // ══════════ ESTADO POPUP ══════════
+// pedido de solo accesorios (correa, collar…): no pasa por marroquinería
+const soloAccP=p=>!!p&&p.items.length>0&&p.items.every(i=>!tieneArnes(i.tipo));
 let _popupPedidoId=null;
 function openEstadoPopup(ev,id){
   ev.stopPropagation();
   ev.preventDefault();
   _popupPedidoId=id;
   const popup=document.getElementById('estado-popup');
-  popup.innerHTML=ESTADOS.map(e=>`<div class="ep-opt" onclick="setEstado('${id}','${e.k}');closePopup()"><span class="badge ${e.c}">${e.e} ${e.l}</span></div>`).join('');
+  const _pp=pedidos.find(x=>x.id===id);
+  popup.innerHTML=ESTADOS.filter(e=>!(soloAccP(_pp)&&(e.k==='marroquineria'||e.k==='listo'))).map(e=>`<div class="ep-opt" onclick="setEstado('${id}','${e.k}');closePopup()"><span class="badge ${e.c}">${e.e} ${e.l}</span></div>`).join('');
   popup.style.display='block';
   // Position after render so we know the height
   requestAnimationFrame(()=>{
@@ -3043,7 +3103,7 @@ function setEstado(id,est){
 
 function revertEstado(id){
   const p=pedidos.find(x=>x.id===id);if(!p)return;
-  const order=['shop','nuevo','marroquineria','listo','enviado'];
+  const order=soloAccP(p)?['shop','nuevo','enviado']:['shop','nuevo','marroquineria','listo','enviado'];
   const idx=order.indexOf(p.estado);
   if(idx<=0){toast('Ya está en el primer estado');return;}
   pushHistory();
