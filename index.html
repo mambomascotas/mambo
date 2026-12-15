@@ -1391,7 +1391,7 @@ const COLORES_CORREA=['negra','fucsia','rosa','azul','verde militar','turquesa',
 function normColor(s){
   const t=String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   if(!t)return '';
-  if(/negr/.test(t))return 'negra';if(/fucs/.test(t))return 'fucsia';if(/\bros/.test(t))return 'rosa';if(/azul/.test(t))return 'azul';
+  if(/bord[oe]|bordeaux/.test(t))return 'negra';if(/negr/.test(t))return 'negra';if(/fucs/.test(t))return 'fucsia';if(/\bros/.test(t))return 'rosa';if(/azul/.test(t))return 'azul';
   if(/fluo/.test(t))return '';if(/verde|militar/.test(t))return 'verde militar';if(/turq/.test(t))return 'turquesa';
   if(/cele/.test(t))return 'celeste';if(/viol/.test(t))return 'violeta';if(/lila/.test(t))return 'lila';if(/roj/.test(t))return 'roja';
   return '';
@@ -1814,7 +1814,7 @@ function pendItems(carr){
     if(i.conArnes&&!i.talle)out.push('Talle del arnés ('+m+'): ');
     if(i.conArnes&&!i.talle&&!i.pecho)out.push('Medida de pecho en cm ('+m+'): ');
     if(i.conCollar&&!i.cuello)out.push('Medida de cuello en cm: ');
-    if(['combo1','combo2','combox2a','combox2c'].includes(i.prodId)&&!i.colorCorrea)out.push('Color de la correa ('+m+'): ');
+    if(['combo1','combo2','combox2a','combox2c'].includes(i.prodId)&&!i.colorCorrea&&!defColorModelo(i.modelo))out.push('Color de la correa ('+m+'): ');   // con modelo elegido la correa sale en el color estándar del modelo: no se pregunta
   });
   return out;
 }
