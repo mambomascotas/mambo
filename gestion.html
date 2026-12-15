@@ -655,6 +655,7 @@ hr{border:none;border-top:1px solid var(--gray2);margin:12px 0}
       <div class="chip" onclick="setEstPer('mes',this)">Este mes</div>
       <div class="chip" onclick="setEstPer('3m',this)">Últimos 3 meses</div>
     </div>
+    <div style="margin:2px 0 12px"><button onclick="exportarEst()" style="background:var(--black);color:#fff;border:none;border-radius:9px;padding:9px 14px;font-size:12px;font-weight:800;cursor:pointer">⬇️ Exportar para analizar</button> <span style="font-size:11px;color:var(--gray3)">Baja un archivo con ventas, stock y mínimos (sin nombres de clientes) para que lo analice con vos.</span></div>
     <div id="est-body"></div>
   </section>
 
@@ -1841,6 +1842,21 @@ async function setSoloStock(v){
   }catch(e){toast('⚠️ No se pudo guardar el cambio. Probá de nuevo.');}
 }
 // ══════════ ESTADÍSTICAS ══════════
+function exportarEst(){
+  const ventas=[];
+  pedReales().forEach(p=>{
+    (p.items||[]).forEach(i=>{
+      ventas.push({fecha:String(p.fecha||'').slice(0,10),pedido:p.num>1e12?'shop':p.num,estado:p.estado,tipo:i.tipo||'',modelo:i.modelo||'',talle:i.talle||'',cant:i.cant||1,
+        desdeStock:!!i.desdeStock,largo:i.largo||'',colorCorrea:i.colorCorrea||'',precio:i.precio||null,pedidoTotal:p.totalCobrado||0,envio:p.envio||'',pago:p.pago||''});
+    });
+  });
+  const out={generado:new Date().toISOString(),nota:'desdeStock=true: salió del stock. Los pedidos anteriores a esa marca no distinguen stock/a pedido.',
+    ventas,stock:stockData||{},stockMinimos:stockMin||{},movimientosStock:(stockLog&&stockLog.lista)||[]};
+  const blob=new Blob([JSON.stringify(out,null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='mambo_estadisticas_'+new Date().toISOString().slice(0,10)+'.json';
+  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
+  toast('⬇️ Archivo descargado: '+ventas.length+' ítems vendidos');
+}
 let estPer='todo';
 function setEstPer(v,el){estPer=v;document.querySelectorAll('#est-per .chip').forEach(c=>c.classList.remove('on'));if(el)el.classList.add('on');rEst();}
 function rEst(){
@@ -1994,6 +2010,10 @@ function rTareas(){
   const accPend=act.filter(p=>p.items.some(i=>['pendiente','prep','prio','prep_prio','no'].includes(i.accesorios||'')&&i.estadoItem!=='enviado'));
   const nuevos=act.filter(p=>estadoReal(p)==='nuevo');
   const listos=act.filter(p=>estadoReal(p)==='listo');
+  // arneses a mandar a marroquinería, agrupados por modelo y talle (los que están en 'nuevo' y no salen de stock)
+  const aMarro={};let aMarroN=0;
+  nuevos.forEach(p=>p.items.forEach(i=>{if(!tieneArnes(i.tipo)||efEstado(p,i)!=='nuevo')return;const k=(i.modelo||'Sin modelo')+(i.talle&&i.talle!=='Sin talle'?' '+i.talle:'');const c=i.cant||1;aMarro[k]=(aMarro[k]||0)+c;aMarroN+=c;}));
+  const aMarroTxt=Object.keys(aMarro).map(k=>k+(aMarro[k]>1?' ×'+aMarro[k]:''));
   const comprar=Object.entries(faltantes||{}).filter(([,v])=>v>0);
   const todosItems=Object.values(FALT_ITEMS).flat();
   const nombresComprar=comprar.map(([id,v])=>{const it=todosItems.find(x=>x.id===id);return it?it.label:id;}).concat(insumosAlertas());
@@ -2005,7 +2025,7 @@ function rTareas(){
     {ico:'🏷️',t:'Hacer rótulos',n:rot.length,d:lista(rot.map(lab)),go:'pedidos'},
     {ico:'🪡',t:'Hacer bordados',n:bord.length,d:lista(bord),go:'bordados'},
     {ico:'🧷',t:'Preparar accesorios',n:accPend.length,d:lista(accPend.map(lab)),go:'pedidos'},
-    {ico:'🏭',t:'Mandar a marroquinería',n:nuevos.length,d:lista(nuevos.map(lab)),go:'produccion'},
+    {ico:'🏭',t:'Mandar a marroquinería',n:aMarroN,d:lista(aMarroTxt,8),go:'produccion'},
     {ico:'📬',t:'Listos para enviar',n:listos.length,d:lista(listos.map(lab)),go:'produccion'},
     {ico:'🔁',t:'Reponer stock de arneses',n:repN,d:repD,go:'stock'},
     {ico:'🛒',t:'Comprar insumos',n:nombresComprar.length,d:lista(nombresComprar,4),go:'faltantes'},
@@ -3514,13 +3534,13 @@ let insumos={panal:{stock:0,desdeTs:null},goma:{stock:0,desdeTs:null},anchoPanal
   obj:{chico:10,grande:10,correa:20,corrChico:10,corrGrande:10,collar:5,cinturon:1},   // mínimo semanal de producción por tipo de producto
   semCob:1,                                                 // semanas a cubrir con el stock
   rec:{med_25:{g:'chico',q:1},med_4:{g:'grande',q:1},
-       mosq_ch:{g:'mosq_chico',q:1},mosq_gr:{g:'mosq_grande',q:1},mosq_25:{g:'cinturon',q:1},ribete_21:{g:'ribete',q:1,auto:true},etq_cuero:{g:'piezas',q:1},etq_plat:{g:'piezas_plata',q:1},
+       mosq_ch:{g:'mosq_chico',q:1},mosq_gr:{g:'mosq_grande',q:1},mosq_25:{g:'cinturon',q:1},ribete_21:{g:'ribete',q:1,auto:true},etq_cuero:{g:'piezas_cuero',q:1},etq_plat:{g:'piezas_plata',q:1},
        ...Object.fromEntries(Object.entries(CP30_COLOR).map(([id,c])=>[id,{g:'cinta',q:1,color:c,auto:true}]))},
   recV:6,
   cmap:{},                                                  // color de correa por modelo (se completa/edita)
   stk:{}};                                                  // stock de cada insumo: {id:{stock,desdeTs}}
 const GRUPOS={chico:'Arnés chico (XS, S)',grande:'Arnés grande (M, L, XL)',correa:'Correa',collar:'Collar',
-  piezas:'Cada pieza (arnés, correa, collar, cinturón)',piezas_plata:'Cada pieza modelo Rock o Paris',mosq_chico:'Correa con mosquetón chico (arnés XS, S, M)',mosq_grande:'Correa con mosquetón grande (arnés L, XL)',cinturon:'Cinturón de seguridad'};
+  piezas:'Cada pieza (arnés, correa, collar, cinturón)',piezas_cuero:'Cada pieza con etiqueta de cuero (todas menos Rock y Paris)',piezas_plata:'Cada pieza modelo Rock o Paris',mosq_chico:'Correa con mosquetón chico (arnés XS, S, M)',mosq_grande:'Correa con mosquetón grande (arnés L, XL)',cinturon:'Cinturón de seguridad'};
 const EDIT_GRUPOS=['grande','chico','corrGrande','corrChico','collar','cinturon'];
 function itemLabel(id){const it=Object.values(FALT_ITEMS).flat().find(x=>x.id===id);return it?it:{label:id,unidad:'u'};}
 // unidades de herraje por arnés (el consumo = arneses producidos desde el último conteo × esto)
@@ -3528,7 +3548,7 @@ const RECETA_Q={med_25:1,pov_25:1,ppl_25:2,heb_25:1,reg_25:1, med_4:1,pov_4:3,he
 function grupoSugerido(id){
   if(CP30_COLOR[id])return 'cinta';
   if(id==='ribete_21')return 'ribete';
-  if(id==='etq_cuero')return 'piezas';
+  if(id==='etq_cuero')return 'piezas_cuero';
   if(id==='etq_plat')return 'piezas_plata';
   if(id==='mosq_25')return 'cinturon';
   if(id==='mosq_ch')return 'mosq_chico';
@@ -3594,10 +3614,10 @@ function mosqDe(i){
 function insumoCmap(m,v){insumos.cmap[m]=v;saveInsumos();rStockIns();}
 
 // Cuenta lo producido desde un momento: por grupo
-function contarGrupos(ts){
-  const a=arnesesDesde(ts);
-  const r={chico:a.XS+a.S,grande:a.ML+a.XL,correa:0,collar:0,mosq_chico:0,mosq_grande:0,cinturon:0,cinta:{},sinTalle:0,piezas:0,piezas_plata:0};
-  pedidos.forEach(p=>{
+function contarGrupos(ts,lst){
+  const a=arnesesDesde(ts,lst);
+  const r={chico:a.XS+a.S,grande:a.ML+a.XL,correa:0,collar:0,mosq_chico:0,mosq_grande:0,cinturon:0,cinta:{},sinTalle:0,piezas:0,piezas_plata:0,piezas_cuero:0};
+  (lst||pedidos).forEach(p=>{
     if(pedCreado(p)<ts)return;
     p.items.forEach(i=>{
       const t=i.tipo||'',n=i.cant||1,sw=i.swap||'';
@@ -3606,7 +3626,7 @@ function contarGrupos(ts){
       // etiquetas: 1 por pieza (arnés, correa, collar, cinturón). El arnés tomado de stock ya la tiene.
       {const arn=t.includes('Arnés')&&!i.desdeStock&&i.estadoItem!=='stock'?1:0;
        const pz=n*(arn+(t.includes('Correa')?1:0)+(t.includes('Collar')?1:0)+(t==='Cinturón auto'?1:0));
-       r.piezas+=pz;if(esPlata(i.modelo))r.piezas_plata+=pz;}
+       r.piezas+=pz;if(esPlata(i.modelo))r.piezas_plata+=pz;else r.piezas_cuero+=pz;}
       if(t.includes('Correa')){
         if(sw==='cinturon'){r.cinturon+=n;}
         else if(sw==='collar'){r.collar+=n;const cc=colorCollar(i);if(cc)r.cinta[cc]=(r.cinta[cc]||0)+metrosCollar(i.talle)*n;}
@@ -3625,6 +3645,7 @@ function contarGrupos(ts){
 function objGrupo(g){
   const o=insumos.obj,ch=+o.corrChico||0,gr=+o.corrGrande||0,c=ch+gr;
   if(g==='piezas')return (o.chico||0)+(o.grande||0)+(o.correa||0)+(o.collar||0)+(o.cinturon||0);
+  if(g==='piezas_cuero')return objGrupo('piezas')-objGrupo('piezas_plata');
   if(g==='piezas_plata'){const tot=Object.values(HIST_MODELOS).reduce((a,b)=>a+b,0)||1;return Math.ceil(objGrupo('piezas')*((HIST_MODELOS['Rock!']||0)+(HIST_MODELOS['Paris']||0))/tot);}
   if(g==='correa')return c;
   if(g==='mosq_chico')return ch;
@@ -3638,17 +3659,19 @@ const HIST_MODELOS={'Rambo Negro':24,'Rambo':23,'Rambo Azul':13,'Fucsia':23,'Ros
 const CINTA_PISO_M=3;      // piso: aprox. 2 correas, ningún color baja de esto
 const M_CORREA_PROM=1.5;   // metros promedio por correa
 function cintaDemandaSem(){
-  // metros por semana de cada color: ritmo real de las últimas 4 semanas si hay datos; si no, histórico
+  // total semanal FIJO (objetivo de correas y collares); solo el reparto por color sigue las ventas de las últimas 4 semanas si hay datos
   const out={},rec=contarGrupos(Date.now()-28*864e5);
-  const nReal=rec.correa;
-  if(nReal>=8){
-    CINTA_COLORES.forEach(c=>{out[c]=(rec.cinta[c]||0)/4;});
-    return {d:out,fuente:'ventas de las últimas 4 semanas'};
+  const total=(insumos.obj.correa||0)*M_CORREA_PROM+(insumos.obj.collar||0)*0.68;
+  const sh={};let tot=0,fuente;
+  if(rec.correa>=8){
+    CINTA_COLORES.forEach(c=>{sh[c]=rec.cinta[c]||0;tot+=sh[c];});
+    fuente='objetivo semanal fijo, repartido por colores según las ventas de las últimas 4 semanas';
+  }else{
+    Object.keys(HIST_MODELOS).forEach(m=>{const c=m==='__otros'?'negra':colorModelo(m);if(!c)return;sh[c]=(sh[c]||0)+HIST_MODELOS[m];tot+=HIST_MODELOS[m];});
+    fuente='objetivo semanal fijo, repartido por colores según el histórico de ventas por modelo';
   }
-  const sh={};let tot=0;
-  Object.keys(HIST_MODELOS).forEach(m=>{const c=m==='__otros'?'negra':colorModelo(m);if(!c)return;sh[c]=(sh[c]||0)+HIST_MODELOS[m];tot+=HIST_MODELOS[m];});
-  CINTA_COLORES.forEach(c=>{out[c]=((insumos.obj.correa||0)*M_CORREA_PROM+(insumos.obj.collar||0)*0.68)*((sh[c]||0)/(tot||1));});
-  return {d:out,fuente:'histórico de ventas por modelo'};
+  CINTA_COLORES.forEach(c=>{out[c]=total*((sh[c]||0)/(tot||1));});
+  return {d:out,fuente};
 }
 function cintaMinAuto(color){
   const dm=cintaDemandaSem();
@@ -3674,6 +3697,48 @@ function auditoriaIns(id,e){
   const f=b.desdeTs?new Date(b.desdeTs).toLocaleDateString('es-AR',{day:'numeric',month:'numeric'}):'?';
   const st=(e.g==='mosq_chico'||e.g==='mosq_grande')&&cg.sinTalle?` · incluye ${cg.sinTalle} correa(s) sin talle contadas como "grande"`:'';
   return `<div style="flex-basis:100%;font-size:10.5px;font-weight:600;color:var(--gray3)">Fijaste ${fmtN(b.stock)} el ${f} · consumido desde entonces: ${fmtN(cons)}${st}</div>`;
+}
+function insumoDetalle(id){
+  const esMat=(id==='panal'||id==='gomaeva');
+  if(!esMat&&insumos.rec[id]&&insumos.rec[id].g==='cinta')return cintaDetalle(id);
+  const mat=id==='panal'?'panal':'goma';
+  const r=esMat?null:insumos.rec[id];
+  const b=esMat?(insumos[mat].desdeTs?insumos[mat]:null):insumos.stk[id];
+  if(!b)return;
+  const ts=b.desdeTs||0,filas=[];let tot=0,nit=0;
+  const u=esMat?(mat==='panal'?'m':'planchas'):(r.g==='ribete'?'m':(itemLabel(id).unidad||'u'));
+  const uF=(!esMat&&r.g==='ribete')?'rollos':u;   // lo que falta se compra en rollos
+  const rd=x=>Math.round(x*100)/100;
+  pedidos.forEach(p=>{
+    if(pedCreado(p)<ts)return;
+    (p.items||[]).forEach(i=>{
+      const sub=[{...p,items:[i]}];let m=0,que='';
+      if(esMat){const a=arnesesDesde(ts,sub);m=Object.keys(a).reduce((s,k)=>s+a[k]*usoArnes(mat,k),0);if(m>0)que='1 pieza de pechera '+(Object.keys(a).find(k=>a[k])||'')+' × '+(i.cant||1);}
+      else if(r.g==='ribete'){const a=arnesesDesde(ts,sub);m=Object.keys(a).reduce((s,k)=>s+a[k]*PECHERAS[k].per,0);if(m>0)que='perímetro de la pechera × '+(i.cant||1);}
+      else{const c=contarGrupos(ts,sub),n=c[r.g]||0;m=n*(+r.q||0);if(m>0)que=n+' × '+(+r.q)+' ('+(GRUPOS[r.g]||r.g)+')';}
+      if(m>0){tot+=m;nit++;filas.push(`<tr><td style="padding:3px 4px">#${p.num&&p.num<1e6?p.num:'—'} ${escT(p.cliente||p.nombre||'')}</td><td style="padding:3px 4px">${escT(i.tipo||'')} ${escT(i.modelo||'')} ${escT(i.talle&&i.talle!=='Sin talle'?i.talle:'')}</td><td style="padding:3px 4px;color:var(--gray3)">${que}</td><td style="padding:3px 4px;text-align:right"><b>${rd(m)}</b></td></tr>`);}
+    });
+  });
+  let titulo,obj,quedan,falta,formula;
+  if(esMat){
+    const e=insumoEstado(mat);titulo=mat==='panal'?'Panal':'Goma eva';
+    obj=insumoObjetivo(mat);quedan=e?e.restante:0;falta=insumoFaltan(mat);
+    formula=`${insumos.semCob} sem × (${insumos.obj.chico} arneses chicos + ${insumos.obj.grande} grandes) según el rendimiento por pechera`;
+  }else{
+    const e=stkInfo(id);titulo=itemLabel(id).label;obj=e.obj;quedan=e.restante;falta=e.faltan;
+    formula=r.g==='ribete'?'mínimo semanal de arneses × perímetro de la pechera':`${insumos.semCob} sem × ${objGrupo(r.g)} (${GRUPOS[r.g]||r.g}) × ${r.q} por unidad`;
+  }
+  const f=ts?new Date(ts).toLocaleString('es-AR'):'?';
+  const ov=document.createElement('div');
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:14px';
+  ov.onclick=e=>{if(e.target===ov)ov.remove();};
+  ov.innerHTML=`<div style="background:#fff;border-radius:14px;max-width:660px;width:100%;max-height:85vh;overflow:auto;padding:16px;font-size:12.5px">
+    <div style="font-weight:800;font-size:14px;margin-bottom:4px">🔍 ${escT(titulo)}: de dónde sale el descuento</div>
+    <div style="color:var(--gray3);margin-bottom:8px">Contaste <b>${rd(b.stock)} ${u}</b> el ${f}. Desde entonces se descontaron <b>${rd(tot)} ${u}</b> (${nit} ítems) → quedan <b>${rd(quedan)} ${u}</b>.</div>
+    <div style="background:var(--gray);border-radius:9px;padding:8px 10px;margin-bottom:8px"><b>Objetivo:</b> ${rd(obj)} ${u} <span style="color:var(--gray3)">(${formula})</span><br><b>Falta comprar:</b> ${rd(falta)} ${uF} <span style="color:var(--gray3)">(objetivo − lo que queda)</span></div>
+    <table style="width:100%;border-collapse:collapse">${filas.join('')||'<tr><td>Nada todavía</td></tr>'}</table>
+    <button class="btn btn-pk" style="margin-top:12px;padding:10px" onclick="this.closest('div[style*=fixed]').remove()">Cerrar</button></div>`;
+  document.body.appendChild(ov);
 }
 function cintaDetalle(id){
   const r=insumos.rec[id],b=insumos.stk[id];if(!r||!b)return;
@@ -3839,9 +3904,9 @@ function pedCreado(p){
 }
 // estado efectivo de un ítem: los pedidos del shop sin confirmar siguen en 'shop' (no son producción ni consumen insumos ni stock hasta pasarlos a Nuevo)
 function efEstado(p,i){return i.estadoItem||(i.desdeStock?'listo':(p.estado==='shop'?'shop':'nuevo'));}   // 'shop' = comprado en la tienda, falta confirmar el pago
-function arnesesDesde(ts){
+function arnesesDesde(ts,lst){
   const c={XS:0,S:0,ML:0,XL:0};
-  pedidos.forEach(p=>{
+  (lst||pedidos).forEach(p=>{
     if(pedCreado(p)<ts)return;
     p.items.forEach(i=>{
       if(!tieneArnes(i.tipo)||i.desdeStock||i.estadoItem==='stock')return;
@@ -3911,10 +3976,11 @@ async function loadInsumos(){
         setTimeout(()=>{try{saveInsumos();}catch(e){}},0);
       }
       if((sv.recV||0)<5){
-        if(!rec.etq_cuero)rec.etq_cuero={g:'piezas',q:1};
+        if(!rec.etq_cuero)rec.etq_cuero={g:'piezas_cuero',q:1};
         if(!rec.etq_plat)rec.etq_plat={g:'piezas_plata',q:1};
         setTimeout(()=>{try{saveInsumos();}catch(e){}},0);
       }
+      if(rec.etq_cuero&&rec.etq_cuero.g==='piezas'){rec.etq_cuero.g='piezas_cuero';setTimeout(()=>{try{saveInsumos();}catch(e){}},0);}   // la etiqueta de cuero no va en Rock ni Paris
       if((sv.recV||0)<6){   // herrajes vinculados con 0 unidades por arnés → no descontaban nunca: se completa la receta
         Object.keys(RECETA_Q).forEach(id=>{if(rec[id]&&!(+rec[id].q>0)&&(rec[id].g==='chico'||rec[id].g==='grande'))rec[id].q=RECETA_Q[id];});
         setTimeout(()=>{try{saveInsumos();}catch(e){}},0);
@@ -3979,7 +4045,7 @@ function rInsumos(){
         <span style="background:${chip[e.st][0]};color:${chip[e.st][1]};font-size:11px;font-weight:800;padding:4px 10px;border-radius:12px">${chip[e.st][2]}</span>
       </div>
       <div style="font-size:12px;color:var(--gray3);font-weight:600;margin:2px 0 4px">≈ ${Math.floor(e.arn)} arneses · dura ≈ ${e.sem>=99?'—':fmtN(e.sem)+' semanas'} <span style="opacity:.8">(según ${e.fuente})</span></div>
-      <div style="font-size:12px;font-weight:800;color:var(--text);margin:0 0 8px">Objetivo ${insumos.semCob} sem: ${fmtN(insumoObjetivo(m.k))} ${m.u} → <span style="color:var(--pink-dark)">comprar ${insumoFaltan(m.k)} ${m.u}</span></div>`
+      <div style="font-size:12px;font-weight:800;color:var(--text);margin:0 0 8px">Objetivo ${insumos.semCob} sem: ${fmtN(insumoObjetivo(m.k))} ${m.u} → <span style="color:var(--pink-dark)">comprar ${insumoFaltan(m.k)} ${m.u}</span> · <a href="#" onclick="insumoDetalle('${m.k==='goma'?'gomaeva':'panal'}');return false" style="color:var(--pink-dark)">🔍 ver detalle</a></div>`
       :`<div style="font-size:12px;color:var(--gray3);font-weight:600;margin:4px 0 8px">Cargá cuánto tenés hoy para empezar a estimar.</div>`;
     return `<div style="flex:1;min-width:260px;border:1.5px solid var(--gray2);border-radius:12px;padding:12px">
       <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--gray3);margin-bottom:6px">${m.ico} ${m.n}</div>
@@ -4187,7 +4253,7 @@ function renderFaltantes() {
             <label>Tengo <input type="number" step="1" value="${e.conBase?Math.round(e.restante*10)/10:''}" placeholder="—" onchange="insumoStockSet('${item.id}',this.value)" style="${mi}${e.conBase&&e.restante<0?';color:#dc2626;border-color:#dc2626;background:#fef2f2':''}"> m</label>
             <label>Mínimo <input type="number" min="0" step="1" value="${e.min}" onchange="insumoRecSet('${item.id}','min',this.value)" style="${mi}${e.auto?'':';border-color:#fbbf24;background:#fffbeb'}"> m</label>
             <span title="${e.info.fuente}">${e.g==='ribete'?'':'≈ '+Math.floor(e.min/1.42)+' correas · '}${e.auto?'automático (uso ≈ '+fmtN(e.info.sem)+' m/sem)':'<a href=\'#\' onclick=\"insumoRecSet(\''+item.id+'\',\'minauto\');return false\" style=\"color:var(--pink-dark)\">↺ volver a automático</a>'}</span>
-            <span>${e.rollo} m/rollo · se descuenta solo${e.g==='cinta'&&e.conBase?` · <a href="#" onclick="cintaDetalle('${item.id}');return false" style="color:var(--pink-dark)">🔍 ver detalle</a>`:''}</span>
+            <span>${e.rollo} m/rollo · se descuenta solo${e.conBase?` · <a href="#" onclick="insumoDetalle('${item.id}');return false" style="color:var(--pink-dark)">🔍 ver detalle</a>`:''}</span>
             <button onclick="insumoUnlink('${item.id}')" title="Desvincular" style="margin-left:auto;background:none;border:none;color:var(--gray3);font-size:13px;cursor:pointer">✕</button>
           </div>
         </div>`;
@@ -4206,7 +4272,7 @@ function renderFaltantes() {
               <select onchange="insumoRecSet('${item.id}','g',this.value)" style="padding:4px;border:1.5px solid var(--gray2);border-radius:7px;font-family:'Nunito',sans-serif;font-size:11px;font-weight:700">${Object.keys(GRUPOS).map(g=>`<option value="${g}"${e.g===g?' selected':''}>${GRUPOS[g]}</option>`).join('')}</select></label>
             <label>Stock <input type="number" step="1" value="${e.conBase?Math.round(e.restante*10)/10:''}" placeholder="—" onchange="insumoStockSet('${item.id}',this.value)" style="${mi}${e.conBase&&e.restante<0?';color:#dc2626;border-color:#dc2626;background:#fef2f2':''}"></label>
             <span>Mín. ${sinR?'—':fmtN(e.obj)}</span>
-            ${auditoriaIns(item.id,e)}
+            ${auditoriaIns(item.id,e)}${e.conBase&&!sinR?`<a href="#" onclick="insumoDetalle('${item.id}');return false" style="color:var(--pink-dark);font-size:11px;font-weight:800">🔍 ver detalle</a>`:''}
             <button onclick="insumoUnlink('${item.id}')" title="Desvincular de la producción" style="margin-left:auto;background:none;border:none;color:var(--gray3);font-size:13px;cursor:pointer">✕</button>
           </div>
         </div>`;
