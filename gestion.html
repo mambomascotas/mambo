@@ -987,6 +987,7 @@ hr{border:none;border-top:1px solid var(--gray2);margin:12px 0}
           <option value="10mt">10mt</option>
         </select>
       </div>
+      <div class="fg"><label>🎀 Color de correa</label><select id="cx2-ccorr1" style="font-weight:800"></select></div>
       <div class="fg" id="cx2-swap1-wrap"><label>¿Cambiar correa por?</label>
         <select id="cx2-swap1"><option value="">Correa (estándar)</option><option value="cinturon">🚗 Cinturón seguridad auto</option><option value="collar">🐾 Collar</option></select>
       </div>
@@ -1010,6 +1011,7 @@ hr{border:none;border-top:1px solid var(--gray2);margin:12px 0}
           <option value="10mt">10mt</option>
         </select>
       </div>
+      <div class="fg"><label>🎀 Color de correa</label><select id="cx2-ccorr2" style="font-weight:800"></select></div>
       <div class="fg" id="cx2-swap2-wrap"><label>¿Cambiar correa por?</label>
         <select id="cx2-swap2"><option value="">Correa (estándar)</option><option value="cinturon">🚗 Cinturón seguridad auto</option><option value="collar">🐾 Collar</option></select>
       </div>
@@ -1410,6 +1412,11 @@ const PRECIOS_DEFAULT={
   'Combo 2 — 10mt':            {transf:76990, mp:102570, cuotas:3, xCuota:34190},
   'Mambo x2 (2 arneses)':      {transf:65990, mp:75000, cuotas:3, xCuota:25000},
   'Mambo x2 + 2 correas':      {transf:79990, mp:89970, cuotas:3, xCuota:29990},
+  'Mambo x2 + 2 correas — 2mt':  {transf:0, mp:0, cuotas:3, xCuota:0},
+  'Mambo x2 + 2 correas — 3mt':  {transf:0, mp:0, cuotas:3, xCuota:0},
+  'Mambo x2 + 2 correas — 4mt':  {transf:0, mp:0, cuotas:3, xCuota:0},
+  'Mambo x2 + 2 correas — 5mt':  {transf:0, mp:0, cuotas:3, xCuota:0},
+  'Mambo x2 + 2 correas — 10mt': {transf:0, mp:0, cuotas:3, xCuota:0},
   'Correa sola':               {transf:12000, mp:16800, cuotas:3, xCuota:5600},
   'Collar con identificación bordada': {transf:19000, mp:26600, cuotas:3, xCuota:8867},
   'Identificación collar':     {transf:7000, mp:9800, cuotas:3, xCuota:3267},
@@ -1589,6 +1596,7 @@ function rPrecios(){
         </tbody>
       </table>
     </div>
+    <div style="font-size:11px;color:var(--gray3);margin-top:8px"><b>Mambo x2 + 2 correas — 2mt / 3mt / 4mt / 5mt / 10mt:</b> precio del combo con las dos correas de ese largo. Si el cliente mezcla largos, se cobra el promedio de las dos variantes. Mientras un largo esté en $0, la tienda no lo ofrece y el combo lleva solo correa de 1.20 m.</div>
     <button class="btn" style="width:auto;padding:10px 16px;margin-top:10px;background:#fff;color:#111;border:1.5px solid #111" onclick="precioExtraNuevo()">+ Agregar producto al listado de precios</button>
     <div style="font-size:11px;color:var(--gray3);margin-top:4px">Suma una línea de precio (queda para pedidos y cuentas). Para que tenga tarjeta en el shop, pedímelo en el chat.</div>
     <div class="card" style="margin-top:16px;padding:14px">
@@ -3281,7 +3289,7 @@ function onTipo(){
         const ref=document.getElementById('cx2-precio-ref');
         if(ref) ref.textContent=`Transf $${p.transf.toLocaleString('es-AR')} · MP $${p.mp.toLocaleString('es-AR')} (3x $${p.xCuota.toLocaleString('es-AR')})`;
       }
-      cx2CalcPrecios();
+      cx2CalcPrecios();refreshCx2Ccorr(1);refreshCx2Ccorr(2);
       renderCx2Grid(1);renderCx2Grid(2);
     }
     return;
@@ -3387,7 +3395,16 @@ function populateLargoSelect(tipo){
   onLargoChange();
 }
 
+function refreshCx2Ccorr(n){
+  const sel=document.getElementById(`cx2-ccorr${n}`);if(!sel)return;
+  const mod=(document.getElementById(`cx2-mod${n}`)?.value||'').trim();
+  const def=mod?colorModelo(mod):'';
+  const cur=sel.value;
+  sel.innerHTML=`<option value="">${def?'Según el modelo ('+def+')':'Según el modelo'}</option>`+CINTA_COLORES.map(c=>`<option value="${c}">${c}</option>`).join('');
+  sel.value=cur&&CINTA_COLORES.includes(cur)?cur:'';
+}
 function renderCx2Grid(n){
+  refreshCx2Ccorr(n);
   const cur=document.getElementById(`cx2-mod${n}`).value;
   document.getElementById(`cx2-mg${n}`).innerHTML=modFilt(cur).map(m=>`<div class="mo${m===cur?' on':''}" onclick="selCx2Mod(${n},'${m}')">${m}</div>`).join('');
 }
@@ -3561,6 +3578,7 @@ function grupoSugerido(id){
 function normColor(s){
   const t=String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
   if(!t)return '';
+  if(/bord[oe]|bordeaux/.test(t))return 'negra';   // no existe correa bordó: los bordó llevan correa negra
   if(/negr/.test(t))return 'negra';
   if(/fucs/.test(t))return 'fucsia';
   if(/\bros/.test(t))return 'rosa';
@@ -4396,6 +4414,7 @@ function addCombx2(){
       largo,
       swap,
       correaLabel,
+      ...(()=>{const cc=soloArnes?'':(document.getElementById(`cx2-ccorr${num}`)?.value||'');return cc?{colorCorrea:cc}:{};})(),
     };
   };
 
@@ -4408,7 +4427,7 @@ function addCombx2(){
   ['cx2-swap1','cx2-swap2','cx2-largo1','cx2-largo2'].forEach(id=>{
     const el=document.getElementById(id);if(el)el.value=id.includes('largo')?'1.20mt':'';
   });
-  ['cx2-swap1','cx2-swap2'].forEach(id=>{
+  ['cx2-swap1','cx2-swap2','cx2-ccorr1','cx2-ccorr2'].forEach(id=>{
     const el=document.getElementById(id);if(el)el.value='';
   });
   document.getElementById('cx2-precio-hint').textContent='';
@@ -4828,7 +4847,7 @@ function itemsMP(p){
   (p.items||[]).forEach(i=>{
     const t=i.tipo||'',lg=i.largo||'1.20mt',cant=Math.max(1,parseInt(i.cant)||1);
     let keys=[],div=1;
-    if(i.esCombx2){keys=[/Combo 1/.test(t)?'Mambo x2 + 2 correas':'Mambo x2 (2 arneses)'];div=2;}
+    if(i.esCombx2){keys=[/Combo 1/.test(t)?('Mambo x2 + 2 correas'+(lg!=='1.20mt'&&(preciosData['Mambo x2 + 2 correas — '+lg]||{}).mp>0?' — '+lg:'')):'Mambo x2 (2 arneses)'];div=2;}
     else if(t==='Arnés')keys=['Arnés solo'];
     else if(t.startsWith('Combo 1'))keys=['Combo 1 — '+lg];
     else if(t.startsWith('Combo 2'))keys=['Combo 2 — '+lg];

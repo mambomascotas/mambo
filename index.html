@@ -446,6 +446,11 @@ body { font-family:'DM Sans',sans-serif; background:var(--cream); color:var(--te
 .stk-info .stk-sq{margin-right:2px}
 .opt-row .fg label,.fg label .lbl-b{font-weight:800;color:#111}
 .is-x2 .stk-tag{font-size:8.5px}
+/* etiquetas de stock: que no se pisen entre modelos vecinos */
+.stk-tag{white-space:normal;max-width:100%;overflow:hidden}
+.stk-tag b{font-size:9.5px;gap:2px;flex-wrap:nowrap;white-space:nowrap}
+.stk-tl{white-space:normal;text-align:center;font-size:9px;line-height:1.15;max-width:100%;overflow-wrap:anywhere}
+.mod-grid.solo .stk-tag b,.mg.solo .stk-tag b{display:none}   /* con "solo stock" todos están en stock: queda solo la lista de talles */
 .pc-envio{display:flex;align-items:center;gap:7px;color:#16a34a;font-weight:800;font-size:12px;line-height:1.25;margin:0 0 10px}
 .pc-envio img{width:22px;height:22px;flex:none;display:block}
 @media(max-width:600px){.pc-envio{font-size:11px;gap:5px}.pc-envio img{width:18px;height:18px}}
@@ -1164,9 +1169,23 @@ function renderCombos(){
 }
 
 function claveP(c,largo){
-  if(c.hasCorrea&&largo){for(const k of [c.key+largo,c.key+' — '+largo]){if(precios[k])return k;}}
+  if(c.hasCorrea&&largo){for(const k of [c.key+largo,c.key+' — '+largo]){if(precios[k]&&precios[k].transf>0&&precios[k].mp>0)return k;}}
   const key=c.hasCorrea?c.key+'1.20mt':c.key;
   return precios[key]?key:c.key;
+}
+// En los combos por 2 cada correa puede tener su largo; el largo solo se ofrece si ese precio está cargado en Gestión
+const LARGOS_X2=['1.20mt','2mt','3mt','4mt','5mt','10mt'];
+function x2LargoOk(c,l){if(l==='1.20mt')return true;const p=precios[c.key+' — '+l];return !!(p&&p.transf>0&&p.mp>0);}
+function x2Largos(c){return LARGOS_X2.filter(l=>x2LargoOk(c,l));}
+function x2LargoSel(c,n){
+  const ls=x2Largos(c);
+  return `<div class="fg"><label>Largo de correa</label><select id="x2-largo${n}" onchange="onCx2Largo(${n})"${ls.length<2?' disabled':''}>${ls.map(l=>`<option value="${l}">${l}${l==='1.20mt'?' (estándar)':''}</option>`).join('')}</select>${ls.length<2?'<div style="font-size:11px;color:var(--gray3);margin-top:3px">Por ahora este combo lleva la correa estándar de 1.20 m.</div>':''}</div>`;
+}
+// precio del combo por 2 según el largo de cada correa (promedio de las variantes de cada una)
+function getPX2(c){
+  const l1=document.getElementById('x2-largo1')?.value||'1.20mt',l2=document.getElementById('x2-largo2')?.value||'1.20mt';
+  const a=getP(c,x2LargoOk(c,l1)?l1:'1.20mt'),b=getP(c,x2LargoOk(c,l2)?l2:'1.20mt');
+  return {transf:(a.transf+b.transf)/2,mp:(a.mp+b.mp)/2,xCuota:(a.xCuota+b.xCuota)/2};
 }
 function getP(c,largo){
   return precios[claveP(c,largo)]||precios[c.key]||{transf:0,mp:0,xCuota:0};
@@ -1334,7 +1353,7 @@ function toggleIdC(){
 function precioModal(){
   const c=curProd;if(!c)return;
   const largo=document.getElementById('m-largo')?.value||'1.20mt';
-  const p=getP(c,largo);const on=document.getElementById('m-idc')?.checked;
+  const p=(c.isX2&&c.hasCorrea)?getPX2(c):getP(c,largo);const on=document.getElementById('m-idc')?.checked;
   const ck=(c.id==='collar'&&on)?collarIdKey():'';
   const t=ck?precios[ck].transf:p.transf+(on?exIdC().transf:0);
   const pe=document.getElementById('m-price');if(pe)pe.textContent=fmt(t);
@@ -1347,8 +1366,7 @@ function renderPerros(c){
     <div class="fg" style="margin-bottom:10px"><label>Modelo <span class="mod-sel" id="x2-mod${n}-sel">Elegí un modelo</span></label><input type="hidden" id="x2-mod${n}"><div class="mod-grid" id="x2-mg${n}"></div><div class="stk-info" id="x2-mg${n}-info"></div></div>
     <div class="opt-row"><div class="fg" style="margin-bottom:10px"><label>📏 Talle <a href="#" class="lnk-talle" onclick="abrirTalle();return false">Guía de talles y cómo medir</a></label>${talleSel('x2-talle'+n)}</div><div class="fg" style="margin-bottom:10px"><label>📐 Pecho (cm) <span class="lbl-s">opcional</span></label><input type="number" inputmode="decimal" min="20" max="120" id="x2-pecho${n}" placeholder="ej: 52"></div>${c.hasCorrea?`<div class="fg" style="margin-bottom:10px"><label>Color de correa</label>${ccolorSel('x2-ccolor'+n)}</div>`:''}</div>
     <div class="fg" style="margin-bottom:${c.hasCorrea?'10px':'0'}"><label>🧵 Identificación bordada <span class="lbl-inc">Incluida</span></label><div class="bord-hint">Nombre + hasta 2 teléfonos, y un emoji o la foto de tu perri (o ninguno).</div>${fotoBloque('x2-'+n)}<input type="text" id="x2-bord${n}" placeholder="ej: LUNA 1123456789" oninput="this.value=this.value.toUpperCase()" autocomplete="off"><div class="emoji-row" id="x2-emojis${n}"></div></div>
-    ${c.hasCorrea?`<div class="fg"><label>Largo de correa</label><select id="x2-largo${n}" onchange="onCx2Largo(${n})"><option value="1.20mt">1.20mt (estándar)</option><option value="2mt">2mt</option><option value="3mt">3mt</option><option value="4mt">4mt</option><option value="5mt">5mt</option><option value="10mt">10mt</option></select></div>
-    <div class="fg" id="cx2-swap${n}-wrap"><label>¿Cambiar correa por?</label><select id="cx2-swap${n}"><option value="">Correa (estándar)</option><option value="cinturon">🚗 Cinturón seguridad auto</option><option value="collar">🐾 Collar</option></select></div>`:''}
+    ${c.hasCorrea?x2LargoSel(c,n):''}
     </div>`).join('');
 }
 
@@ -1427,8 +1445,17 @@ function refrescarStock(){
     const talle=document.getElementById(tsel)?.value||'';
     const m=document.getElementById(inp)?.value||'';
     g.querySelectorAll('.mt').forEach(t=>{t.classList.toggle('stk',stockQty(t.dataset.m,talle)>0);const tl=t.querySelector('.stk-tl');if(tl)tl.textContent=stockTalles(t.dataset.m).join(' · ');});
-    // opciones de talle con ✓ si hay stock del modelo elegido
+    // con "solo stock": el selector de talle muestra únicamente los talles que hay en stock (del modelo elegido, o de cualquiera si todavía no eligió)
     const ts=document.getElementById(tsel);
+    if(ts){
+      const solo=soloStockOn()&&MODELOS.some(x=>stockQty(x)>0);
+      const ALL=['XS','S','M','L','XL','XXL'];
+      const allow=!solo?ALL:(m?stockTalles(m):ALL.filter(t=>MODELOS.some(x=>stockQty(x,t)>0)));
+      const keep=ts.value;
+      const first=ts.options[0]?ts.options[0].textContent:'A confirmar (por WhatsApp)';
+      ts.innerHTML='<option value="">'+first+'</option>'+allow.map(t=>`<option value="${t}">${t}</option>`).join('');
+      ts.value=allow.includes(keep)?keep:'';
+    }
     if(ts)[...ts.options].forEach(o=>{if(!o.value)return;o.textContent=o.value+(m&&stockQty(m,o.value)>0?'  ✓ en stock':'');});
     const info=document.getElementById(grid+'-info');
     if(info){
@@ -1454,6 +1481,7 @@ function renderMG(filter,inp,grid){
   const cur=document.getElementById(inp)?.value||'';
   const el=document.getElementById(grid);if(!el)return;
   const cid=curProd?curProd.id:'';
+  el.classList.toggle('solo',soloStockOn());
   el.innerHTML=modelosVisibles(cur).map(m=>{
     const u=PHOTO_THUMB[cid+'|'+m]||PHOTO_URL[cid+'|'+m];
     const col=MOD_COLOR[m]||'';
@@ -1572,6 +1600,7 @@ function onCx2Largo(n){
   const largo=document.getElementById(`x2-largo${n}`)?.value||'1.20mt';
   const sw=document.getElementById(`cx2-swap${n}-wrap`);
   if(sw){sw.style.display=largo==='1.20mt'?'block':'none';if(largo!=='1.20mt')document.getElementById(`cx2-swap${n}`).value='';}
+  try{precioModal();}catch(e){}
 }
 
 // ── CARRITO ──
@@ -1593,15 +1622,16 @@ function agregarCarrito(){
   const p=getP(c,largo);
   const swL={cinturon:'cambia correa por cinturón auto',collar:'cambia correa por collar'};
   if(c.isX2){
-    const pxU=p.transf/2;
     [1,2].forEach(n=>{
       const mod=document.getElementById(`x2-mod${n}`)?.value||'';
       const bord=document.getElementById(`x2-bord${n}`)?.value||'';
       const sw=document.getElementById(`cx2-swap${n}`)?.value||'';
-      const lg=document.getElementById(`x2-largo${n}`)?.value||'1.20mt';
+      let lg=document.getElementById(`x2-largo${n}`)?.value||'1.20mt';
+      if(c.hasCorrea&&!x2LargoOk(c,lg))lg='1.20mt';   // sin precio cargado no se vende otro largo
+      const pxU=getP(c,lg).transf/2;
       const tl=document.getElementById(`x2-talle${n}`)?.value||'',cc=document.getElementById(`x2-ccolor${n}`)?.value||'';
       const pecho=(document.getElementById(`x2-pecho${n}`)?.value||'').trim().slice(0,6);
-      carrito.push({id:Date.now()+n+'',pecho,foto:FOTOS_SUBIDAS['x2-'+n]||'',prodId:c.id,nombre:c.short||c.name,emoji:c.emoji,modelo:mod,bordado:bord,largo:lg,swap:sw,swapLabel:sw?swL[sw]:'',precio:pxU,tipo:mapTipo(c.id),talle:tl,colorCorrea:cc,conArnes:true,pk:claveP(c,largo),pdiv:2});
+      carrito.push({id:Date.now()+n+'',pecho,foto:FOTOS_SUBIDAS['x2-'+n]||'',prodId:c.id,nombre:c.short||c.name,emoji:c.emoji,modelo:mod,bordado:bord,largo:lg,swap:sw,swapLabel:sw?swL[sw]:'',precio:pxU,tipo:mapTipo(c.id),talle:tl,colorCorrea:cc,conArnes:true,pk:claveP(c,lg),pdiv:2});
     });
   }else{
     const ccSel=document.getElementById('m-ccolor')?.value||'';
