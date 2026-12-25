@@ -2839,6 +2839,7 @@ function rProd(){
     talleCounts[t]=(talleCounts[t]||0)+(i.cant||1);
   });
 
+  const arnesTot=arnesItems.reduce((n,i)=>n+(i.cant||1),0);
   const resEl=document.getElementById('pr-resumen-talles');
   if(arnesItems.length){
     const pills=TALLES.filter(t=>talleCounts[t]).map(t=>`
@@ -2943,7 +2944,7 @@ function rProd(){
     resEl.innerHTML=`
       <div class="prod-sec-lbl">Resumen de talles</div>
       <div class="talle-summary">${pills}${other}</div>
-      <div style="font-size:11px;color:var(--gray3);font-weight:600;margin-bottom:14px">${arnesItems.length} arnés${arnesItems.length!==1?'es':''} · ${paraProd.length} pedido${paraProd.length!==1?'s':''}</div>
+      <div style="font-size:11px;color:var(--gray3);font-weight:600;margin-bottom:14px">${arnesTot} arnés${arnesTot!==1?'es':''} · ${paraProd.length} pedido${paraProd.length!==1?'s':''}</div>
       <div class="prod-sec-lbl">📦 Insumos necesarios</div>
       ${insumosHTML}
       <hr style="border:none;border-top:1px solid var(--gray2);margin:14px 0 6px">
@@ -2977,7 +2978,7 @@ function rProd(){
       }
       return `<tr style="${rowStyle}">
         ${idx===0?`<td rowspan="${grupoItems.length}" style="border-right:1px solid var(--gray2);vertical-align:middle;text-align:center;padding:6px 8px;font-family:'Bebas Neue',sans-serif;font-size:15px;color:var(--pink-dark)">${i.pedidoRepo?'📦<br><span style="font-size:9px;font-family:Nunito,sans-serif;font-weight:800">REPOSICIÓN</span>':'#'+(i.pedidoNum>1e12?'🛍':i.pedidoNum)}</td>`:''}
-        <td style="padding:8px 10px"><span style="font-weight:800;color:${esStock?'#9ca3af':'var(--pink-dark)'}">${i.modelo||'Sin modelo'}</span></td>
+        <td style="padding:8px 10px"><span style="font-weight:800;color:${esStock?'#9ca3af':'var(--pink-dark)'}">${i.modelo||'Sin modelo'}</span>${(i.cant||1)>1?` <b style="color:var(--gray3)">×${i.cant}</b>`:''}</td>
         <td style="text-align:center;padding:8px 6px"><span class="pt-talle">${i.talle&&i.talle!=='Sin talle'?i.talle:'—'}</span></td>
         <td style="text-align:center;padding:6px 4px">${btn}</td>
       </tr>`;
