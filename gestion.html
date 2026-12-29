@@ -1388,7 +1388,7 @@ async function procesarShopNuevos(){
   }catch(e){}
   _procShop=false;
 }
-function renderAll(){try{procesarStockIngresos();}catch(e){}try{procesarShopNuevos();}catch(e){}try{rAlertas();}catch(e){}rDash();rPedidos();rVentas();rProd();rFacturacion();rBordados();rStock();rPrecios();try{rInsumos();}catch(e){}try{rStockIns();}catch(e){}try{rEst();}catch(e){}}
+function renderAll(){try{dividirRepos();}catch(e){}try{procesarStockIngresos();}catch(e){}try{procesarShopNuevos();}catch(e){}try{rAlertas();}catch(e){}rDash();rPedidos();rVentas();rProd();rFacturacion();rBordados();rStock();rPrecios();try{rInsumos();}catch(e){}try{rStockIns();}catch(e){}try{rEst();}catch(e){}}
 
 // Global helper
 const tieneArnes=t=>t&&(t.includes('Arnés')||t.includes('Combo 1')||t.includes('Combo 2'));
@@ -1744,16 +1744,19 @@ function enColaRepo(m,t){
   return n;
 }
 function procesarStockIngresos(){
+  if(!stockSnap)return;   // el stock todavía no se cargó
   let cambio=false;
   pedidos.forEach(p=>{
     if(!esRepo(p))return;
     let tocado=false;
     p.items.forEach(i=>{
-      if(!i.paraStock||i.stockIngresado)return;
-      if(i.estadoItem==='enviado'){
+      if(!i.paraStock)return;
+      if(i.stockIngresado){if(i.estadoItem==='listo'){i.estadoItem='enviado';tocado=true;}return;}   // ya está en el stock: al terminar queda cerrado
+      // Un arnés de reposición ya está en stock (y a la venta en el shop) desde que llega a marroquinería
+      if(i.estadoItem==='marroquineria'||i.estadoItem==='listo'||i.estadoItem==='enviado'){
         if(!stockData[i.modelo])stockData[i.modelo]={};
-        stkMot('Reposición terminada: ingresó al stock');stockData[i.modelo][i.talle]=(stockData[i.modelo][i.talle]||0)+(i.cant||1);
-        i.stockIngresado=true;i.estadoItem='enviado';tocado=true;cambio=true;
+        stkMot('Reposición en marroquinería: ingresó al stock');stockData[i.modelo][i.talle]=(stockData[i.modelo][i.talle]||0)+(i.cant||1);
+        i.stockIngresado=true;if(i.estadoItem==='listo')i.estadoItem='enviado';tocado=true;cambio=true;
       }
     });
     if(tocado){
@@ -1761,7 +1764,35 @@ function procesarStockIngresos(){
       saveOnePedido(p);
     }
   });
-  if(cambio){saveStock();toast('📦 Reposición ingresada al stock');}
+  if(cambio){saveStock();toast('📦 Reposición disponible en el stock');}
+}
+function dividirRepos(){
+  pedidos.forEach(p=>{
+    if(!esRepo(p))return;
+    if(!p.items.some(i=>(i.cant||1)>1&&!i.stockIngresado))return;
+    const nuevos=[];
+    p.items.forEach(i=>{
+      const n=i.cant||1;
+      if(n>1&&!i.stockIngresado){for(let u=0;u<n;u++)nuevos.push({...i,id:i.id+'_'+(u+1),cant:1});}
+      else nuevos.push(i);
+    });
+    p.items=nuevos;saveOnePedido(p);
+  });
+}
+function repoAFaltantes(pid,iid){
+  const p=pedidos.find(x=>x.id===pid);if(!p||!esRepo(p))return;
+  const i=p.items.find(x=>x.id===iid);if(!i)return;
+  if(i.stockIngresado&&i.estadoItem!=='marroquineria')return;
+  const q=i.cant||1,hay=(stockData[i.modelo]&&stockData[i.modelo][i.talle])||0;
+  if(i.stockIngresado&&hay<q){toast('Ese arnés ya se vendió del stock: no se puede sacar');return;}
+  if(!confirm('¿Sacar '+i.modelo+' '+i.talle+' de producción y volver a mandarlo a faltantes de stock?'))return;
+  pushHistory();
+  if(i.stockIngresado){stkMot('Reposición cancelada: salió del stock');stockData[i.modelo][i.talle]=hay-q;saveStock();}
+  p.items=p.items.filter(x=>x.id!==iid);
+  if(!p.items.length){pedidos=pedidos.filter(x=>x.id!==pid);deleteFromDB('pedidos',pid);}
+  else saveOnePedido(p);
+  rProd();try{rRepos();}catch(e){}try{rStock();}catch(e){}
+  toast('↩ '+i.modelo+' '+i.talle+' volvió a faltantes de stock');
 }
 function reposToggle(k,falta){if(reposSel[k]){delete reposSel[k];reposOff[k]=1;}else{reposSel[k]=falta;delete reposOff[k];}rRepos();}
 function reposQty(k,v){v=parseInt(v);if(isNaN(v)||v<1){delete reposSel[k];reposOff[k]=1;}else reposSel[k]=v;rRepos();}
@@ -1775,8 +1806,10 @@ function enviarReposProduccion(){
   pushHistory();
   const ts=Date.now(),hoy=new Date();
   const fecha=hoy.getFullYear()+'-'+String(hoy.getMonth()+1).padStart(2,'0')+'-'+String(hoy.getDate()).padStart(2,'0');
-  const items=ks.map((k,idx)=>{const [m,t]=k.split('|');return {id:(ts+idx)+'',tipo:'Arnés',modelo:m,talle:t,color:'',largo:'',swap:'',alias:'',bordado:'',pecho:'',cuello:'',
-    precio:0,cant:reposSel[k],accesorios:'na',estadoItem:'nuevo',paraStock:true};});
+  const items=[];let nid=0;
+  ks.forEach(k=>{const [m,t]=k.split('|');const n=Math.max(1,parseInt(reposSel[k])||1);
+    for(let u=0;u<n;u++)items.push({id:(ts+(nid++))+'',tipo:'Arnés',modelo:m,talle:t,color:'',largo:'',swap:'',alias:'',bordado:'',pecho:'',cuello:'',
+      precio:0,cant:1,accesorios:'na',estadoItem:'nuevo',paraStock:true});});
   const p={id:'repo-'+ts,num:0,origen:'stock',cliente:'📦 Reposición de stock',provincia:'',items,pago:'efectivo',mpRecibido:0,linkTotal:'',envio:'a_definir',envioCosto:0,
     notas:'Reposición interna de stock',medidas:'',estado:'nuevo',fecha:fecha+'T12:00:00.000Z',totalCobrado:0,netoMambo:0,facturaRealizada:false,nroFactura:''};
   pedidos.push(p);saveOnePedido(p);
@@ -2944,7 +2977,7 @@ function rProd(){
     resEl.innerHTML=`
       <div class="prod-sec-lbl">Resumen de talles</div>
       <div class="talle-summary">${pills}${other}</div>
-      <div style="font-size:11px;color:var(--gray3);font-weight:600;margin-bottom:14px">${arnesTot} arnés${arnesTot!==1?'es':''} · ${paraProd.length} pedido${paraProd.length!==1?'s':''}</div>
+      <div style="font-size:11px;color:var(--gray3);font-weight:600;margin-bottom:14px">${arnesTot} ${arnesTot===1?'arnés':'arneses'} · ${paraProd.length} pedido${paraProd.length!==1?'s':''}</div>
       <div class="prod-sec-lbl">📦 Insumos necesarios</div>
       ${insumosHTML}
       <hr style="border:none;border-top:1px solid var(--gray2);margin:14px 0 6px">
@@ -2975,6 +3008,9 @@ function rProd(){
           <span style="background:#bbf7d0;color:#15803d;font-size:9px;font-weight:800;padding:3px 7px;border-radius:10px">✓ LISTO</span>
           <button class="prod-btn" data-pid="${i.pedidoId}" data-iid="${i.id}" data-est="marroquineria" style="background:#f3f4f6;color:#6b7280;border:1.5px solid #d1d5db;border-radius:6px;padding:2px 6px;font-size:9px;cursor:pointer">↩</button>
         </div>`;
+      }
+      if(i.pedidoRepo&&!esStock&&(i.estadoItem==='nuevo'||i.estadoItem==='marroquineria')){
+        btn=`<div style="display:flex;flex-direction:column;gap:3px;align-items:center">${btn}<button onclick="repoAFaltantes('${i.pedidoId}','${i.id}')" style="background:#fff;color:#b45309;border:1.5px solid #fcd34d;border-radius:6px;padding:2px 6px;font-size:9px;font-weight:800;cursor:pointer">↩ A faltantes</button></div>`;
       }
       return `<tr style="${rowStyle}">
         ${idx===0?`<td rowspan="${grupoItems.length}" style="border-right:1px solid var(--gray2);vertical-align:middle;text-align:center;padding:6px 8px;font-family:'Bebas Neue',sans-serif;font-size:15px;color:var(--pink-dark)">${i.pedidoRepo?'📦<br><span style="font-size:9px;font-family:Nunito,sans-serif;font-weight:800">REPOSICIÓN</span>':'#'+(i.pedidoNum>1e12?'🛍':i.pedidoNum)}</td>`:''}
@@ -3086,7 +3122,12 @@ function closePopup(){document.getElementById('estado-popup').style.display='non
 function setEstadoItem(pedidoId, itemId, nuevoEstado){
   const p=pedidos.find(x=>x.id===pedidoId);if(!p)return;
   const item=p.items.find(i=>i.id===itemId);if(!item)return;
-  pushHistory();
+  if(esRepo(p)&&item.paraStock&&item.stockIngresado&&nuevoEstado==='nuevo'){
+    const q=item.cant||1,hay=(stockData[item.modelo]&&stockData[item.modelo][item.talle])||0;
+    if(hay<q){toast('Ese arnés ya se vendió del stock: no se puede volver atrás');return;}
+    pushHistory();
+    stkMot('Reposición devuelta a "nuevo": salió del stock');stockData[item.modelo][item.talle]=hay-q;item.stockIngresado=false;saveStock();
+  }else pushHistory();
   item.estadoItem=nuevoEstado;
   const aitems=p.items.filter(i=>tieneArnes(i.tipo));
   const allListo=aitems.every(i=>i.estadoItem==='listo'||i.estadoItem==='stock');
@@ -3095,8 +3136,9 @@ function setEstadoItem(pedidoId, itemId, nuevoEstado){
   else if(anyMarro) p.estado='marroquineria';
   else p.estado='nuevo';
   saveOnePedido(p);
+  try{procesarStockIngresos();}catch(e){}
   rProd();
-  rDash();
+  rDash();try{rStock();}catch(e){}
 }
 
 function enviarPedido(id){
